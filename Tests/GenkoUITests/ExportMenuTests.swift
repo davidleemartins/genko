@@ -40,12 +40,27 @@ final class ExportMenuTests: XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → "))")
             if index == path.count - 2 {
                 XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled")
+                // A submenu takes a moment to open after its parent is hovered,
+                // and a click before then is lost.
+                if index > 0 && !waitUntilHittable(item) {
+                    container.hover()
+                    XCTAssertTrue(waitUntilHittable(item), "\(path.joined(separator: " → ")) never became clickable")
+                }
                 item.click()
             } else {
                 item.hover()
                 container = item
             }
         }
+    }
+
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && element.isHittable { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
     }
 
     private func waitForFile(_ url: URL, timeout: TimeInterval = 30) -> Data? {
