@@ -1,0 +1,217 @@
+import AppKit
+import Combine
+import GenkoCore
+
+/// Keeps one editor's text styled, its document current and its word count fresh.
+///
+/// Edits are collected as they happen. After a short pause in typing, only the
+/// blocks they touched are re-styled. Loading a document or changing the theme
+/// styles the whole text, in the background when the text is long.
+final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate, NSTextViewDelegate {
+    /// How long typing has to pause before the edited blocks are re-styled.
+    static let restyleDelay: TimeInterval = 0.2
+    /// How long typing has to pause before the word count updates.
+    static let wordCountDelay: TimeInterval = 0.4
+    /// Ranges longer than this (in UTF-16 units) are styled in the background.
+    static let synchronousLimit = 20_000
+
+    @Published private(set) var wordCount = 0
+
+    private(set) weak var textView: GenkoTextView?
+    private(set) var document: MarkdownDocument?
+    weak var undoManager: UndoManager?
+
+    private(set) var palette: EditorPalette = .standard
+
+    /// The part of the text edited since the last restyle, in current offsets.
+    private var dirtyRange: NSRange?
+    /// Fenced code regions as of the last restyle, shifted to current offsets.
+    private var fences: [NSRange] = []
+    /// Bumped on every edit, so background work can tell it went stale.
+    private var generation = 0
+    private var isApplyingStyles = false
+
+    private var restyleWork: DispatchWorkItem?
+    private var wordCountWork: DispatchWorkItem?
+    private let workQueue = DispatchQueue(label: "com.davidleemartins.genko.styling", qos: .userInitiated)
+
+    // MARK: Setup
+
+    func attach(_ textView: GenkoTextView) {
+        self.textView = textView
+        textView.delegate = self
+        textView.textStorage?.delegate = self
+        applyPaletteToView()
+    }
+
+    /// Shows `document` in the editor, replacing whatever was there.
+    func load(_ document: MarkdownDocument) {
+        self.document = document
+        guard let textView, let storage = textView.textStorage else { return }
+        cancelPendingWork()
+        isApplyingStyles = true
+        storage.setAttributedString(NSAttributedString(string: document.text, attributes: palette.typingAttributes))
+        isApplyingStyles = false
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.typingAttributes = palette.typingAttributes
+        restyleAll()
+        updateWordCount(after: 0)
+    }
+
+    func setPalette(_ palette: EditorPalette) {
+        guard palette !== self.palette else { return }
+        self.palette = palette
+        applyPaletteToView()
+        restyleAll()
+    }
+
+    private func applyPaletteToView() {
+        guard let textView else { return }
+        textView.palette = palette
+        textView.backgroundColor = palette.background
+        textView.insertionPointColor = palette.insertionPoint
+        textView.font = palette.bodyFont
+        textView.typingAttributes = palette.typingAttributes
+        textView.enclosingScrollView?.backgroundColor = palette.background
+        textView.updateWritingColumn()
+    }
+
+    // MARK: Edits
+
+    func textStorage(
+        _ textStorage: NSTextStorage,
+        didProcessEditing editedMask: NSTextStorageEditActions,
+        range editedRange: NSRange,
+        changeInLength delta: Int
+    ) {
+        guard editedMask.contains(.editedCharacters), !isApplyingStyles else { return }
+        generation += 1
+        fences = FencedCodeRegions.shifted(fences, after: editedRange.location, by: delta)
+        dirtyRange = RestyleRange.merge(dirtyRange, withEdit: editedRange, changeInLength: delta, textLength: textStorage.length)
+        scheduleRestyle()
+    }
+
+    func textDidChange(_ notification: Notification) {
+        guard let textView else { return }
+        document?.text = textView.string
+        updateWordCount(after: Self.wordCountDelay)
+    }
+
+    func undoManager(for view: NSTextView) -> UndoManager? {
+        undoManager
+    }
+
+    // MARK: Restyling
+
+    private func scheduleRestyle() {
+        restyleWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushRestyle() }
+        restyleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.restyleDelay, execute: work)
+    }
+
+    /// Re-styles the blocks edited since the last restyle. Tests call this directly.
+    func flushRestyle() {
+        restyleWork?.cancel()
+        restyleWork = nil
+        guard let dirty = dirtyRange, let textView, let storage = textView.textStorage else { return }
+        if textView.hasMarkedText() {
+            // Leave text that's still being composed alone.
+            scheduleRestyle()
+            return
+        }
+        dirtyRange = nil
+        let text = storage.string as NSString
+        let newFences = FencedCodeRegions.regions(in: text)
+        let range = RestyleRange.range(forEdit: dirty, in: text, oldFences: fences, newFences: newFences)
+        fences = newFences
+
+        if range.length <= Self.synchronousLimit {
+            apply(MarkdownStyler.runs(for: text, in: range))
+        } else {
+            restyleInBackground(range)
+        }
+    }
+
+    /// Styles the whole text: right away when it's short, in the background otherwise.
+    func restyleAll() {
+        guard let storage = textView?.textStorage else { return }
+        let text = storage.string as NSString
+        fences = FencedCodeRegions.regions(in: text)
+        dirtyRange = nil
+        let range = NSRange(location: 0, length: text.length)
+        if range.length <= Self.synchronousLimit {
+            apply(MarkdownStyler.runs(for: text, in: range))
+        } else {
+            restyleInBackground(range)
+        }
+    }
+
+    /// Styles the whole text before returning. Tests use this on long documents.
+    func restyleAllNow() {
+        guard let storage = textView?.textStorage else { return }
+        let text = storage.string as NSString
+        fences = FencedCodeRegions.regions(in: text)
+        dirtyRange = nil
+        apply(MarkdownStyler.runs(for: text, in: NSRange(location: 0, length: text.length)))
+    }
+
+    private func restyleInBackground(_ range: NSRange) {
+        guard let storage = textView?.textStorage else { return }
+        let snapshot = NSString(string: storage.string)
+        let started = generation
+        workQueue.async { [weak self] in
+            let runs = MarkdownStyler.runs(for: snapshot, in: range)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.generation == started {
+                    self.apply(runs)
+                } else if let storage = self.textView?.textStorage {
+                    // The text changed meanwhile. Mark the range dirty again and retry.
+                    let length = storage.length
+                    let start = min(range.location, length)
+                    let stale = NSRange(location: start, length: min(NSMaxRange(range), length) - start)
+                    self.dirtyRange = self.dirtyRange.map { NSUnionRange($0, stale) } ?? stale
+                    self.scheduleRestyle()
+                }
+            }
+        }
+    }
+
+    private func apply(_ runs: [StyledRun]) {
+        guard let storage = textView?.textStorage, !runs.isEmpty else { return }
+        isApplyingStyles = true
+        storage.beginEditing()
+        let length = storage.length
+        for run in runs where NSMaxRange(run.range) <= length {
+            storage.setAttributes(palette.attributes(for: run.style), range: run.range)
+        }
+        storage.endEditing()
+        isApplyingStyles = false
+    }
+
+    private func cancelPendingWork() {
+        restyleWork?.cancel()
+        restyleWork = nil
+        wordCountWork?.cancel()
+        wordCountWork = nil
+        dirtyRange = nil
+        generation += 1
+    }
+
+    // MARK: Word count
+
+    private func updateWordCount(after delay: TimeInterval) {
+        wordCountWork?.cancel()
+        guard let textView else { return }
+        let text = textView.string
+        let work = DispatchWorkItem { [weak self] in
+            self?.workQueue.async {
+                let count = TextStatistics.wordCount(text)
+                DispatchQueue.main.async { self?.wordCount = count }
+            }
+        }
+        wordCountWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
