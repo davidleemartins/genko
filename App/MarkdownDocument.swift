@@ -8,10 +8,15 @@ extension UTType {
 }
 
 /// A Markdown or plain-text file. The file's text is the whole document.
-struct MarkdownDocument: FileDocument {
+///
+/// This is a reference document so that the editor's own undo stack marks it as
+/// edited. A value-type `FileDocument` registers an undo action for every write
+/// through its binding, which would fight with the text view's undo.
+final class MarkdownDocument: ReferenceFileDocument {
     static var readableContentTypes: [UTType] { [.markdownDocument, .plainText] }
     static var writableContentTypes: [UTType] { [.markdownDocument, .plainText] }
 
+    /// The document's text. The editor keeps this current as you type.
     var text: String
 
     init(text: String = "") {
@@ -25,7 +30,7 @@ struct MarkdownDocument: FileDocument {
         self.text = text
     }
 
-    init(configuration: ReadConfiguration) throws {
+    convenience init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
@@ -36,7 +41,11 @@ struct MarkdownDocument: FileDocument {
         TextDecoding.encode(text)
     }
 
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data())
+    func snapshot(contentType: UTType) throws -> String {
+        text
+    }
+
+    func fileWrapper(snapshot: String, configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: TextDecoding.encode(snapshot))
     }
 }
