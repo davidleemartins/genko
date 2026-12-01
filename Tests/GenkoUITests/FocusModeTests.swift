@@ -18,7 +18,7 @@ final class FocusModeTests: XCTestCase {
         app.launchEnvironment["GENKO_OPEN_FILE"] = sample.path
         app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
         app.launchEnvironment["GENKO_TEST_DEFAULTS"] =
-            "theme=light;showPreview=NO;focusMode=YES;focusUnit=sentence;typewriterScrolling=NO"
+            "theme=light;showPreview=NO;focusMode=NO;focusUnit=sentence;typewriterScrolling=NO"
         app.launch()
         defer { app.terminate() }
 
@@ -27,16 +27,25 @@ final class FocusModeTests: XCTestCase {
         let text = window.textViews.firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The editor didn't appear")
         Thread.sleep(forTimeInterval: 2)
-        let dimmedCount = darkPixels(in: text.screenshot())
+        let normalCount = darkPixels(in: text.screenshot())
 
         toggleFocusMode(app)
         Thread.sleep(forTimeInterval: 1)
-        let shot = text.screenshot()
-        add(XCTAttachment(screenshot: shot))
-        let restoredCount = darkPixels(in: shot)
+        let dimmedShot = text.screenshot()
+        add(XCTAttachment(screenshot: dimmedShot))
+        let dimmedCount = darkPixels(in: dimmedShot)
 
-        XCTAssertGreaterThan(restoredCount, dimmedCount * 3,
-                             "After focus mode is off, the text should be dark again (\(dimmedCount) → \(restoredCount) dark pixels)")
+        toggleFocusMode(app)
+        Thread.sleep(forTimeInterval: 1)
+        let restoredShot = text.screenshot()
+        add(XCTAttachment(screenshot: restoredShot))
+        let restoredCount = darkPixels(in: restoredShot)
+
+        let counts = "\(normalCount) normal, \(dimmedCount) in focus mode, \(restoredCount) after"
+        XCTAssertLessThan(Double(dimmedCount), Double(normalCount) * 0.8,
+                          "Focus mode should dim the other sentences (\(counts) dark pixels)")
+        XCTAssertGreaterThan(Double(restoredCount), Double(normalCount) * 0.95,
+                             "After focus mode is off, the text should be as dark as before (\(counts) dark pixels)")
     }
 
     func testFocusModeHidesThePreviewUntilItsOff() throws {
