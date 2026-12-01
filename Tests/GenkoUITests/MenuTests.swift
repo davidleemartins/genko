@@ -33,16 +33,13 @@ final class MenuTests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIElement {
         app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = file.path
-        app.launchArguments += [
-            "-ApplePersistenceIgnoreState", "YES",
-            "-NSQuitAlwaysKeepsWindows", "NO",
-            "-theme", "light",
-            "-showWordCount", "YES",
-            "-showPreview", "NO",
-            "-previewLayout", "sideBySide",
-            "-focusMode", "NO",
-            "-typewriterScrolling", "NO",
-        ] + extra
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO"] + extra
+        // Saved like the user's own settings, so the menus can change them.
+        app.launchEnvironment["GENKO_TEST_DEFAULTS"] = [
+            "theme=light", "showWordCount=YES", "showPreview=NO", "previewLayout=sideBySide",
+            "focusMode=NO", "focusUnit=sentence", "typewriterScrolling=NO",
+            "continuousSpellChecking=YES", "grammarChecking=YES",
+        ].joined(separator: ";")
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20), "The document's window didn't open")

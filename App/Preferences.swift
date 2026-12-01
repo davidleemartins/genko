@@ -29,5 +29,28 @@ enum Preferences {
             PreferenceKey.typewriterScrolling: false,
             PreferenceKey.statusStat: StatusStat.words.rawValue,
         ])
+        applyTestDefaults()
+    }
+
+    /// UI tests set preferences with `GENKO_TEST_DEFAULTS`, as `key=value;key=value`.
+    /// They're saved like a user's own settings, so the app can still change them.
+    /// (A `-key value` launch argument would override every later change.)
+    private static func applyTestDefaults() {
+        guard let spec = ProcessInfo.processInfo.environment["GENKO_TEST_DEFAULTS"] else { return }
+        let defaults = UserDefaults.standard
+        for pair in spec.split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { continue }
+            switch parts[1] {
+            case "YES": defaults.set(true, forKey: parts[0])
+            case "NO": defaults.set(false, forKey: parts[0])
+            default:
+                if let number = Double(parts[1]) {
+                    defaults.set(number, forKey: parts[0])
+                } else {
+                    defaults.set(parts[1], forKey: parts[0])
+                }
+            }
+        }
     }
 }
