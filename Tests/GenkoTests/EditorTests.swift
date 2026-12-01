@@ -261,20 +261,32 @@ final class EditorTests: XCTestCase {
 
     func testFocusModeOffRemovesTheDimming() throws {
         controller.load(MarkdownDocument(text: "First sentence. Second one.\n\nNext paragraph here.\n"))
+        controller.restyleAllNow()
         controller.setFocus(.sentence)
-        let layoutManager = try XCTUnwrap(textView.textLayoutManager)
-        XCTAssertTrue(dimmed(layoutManager), "Focus mode should dim the other sentences")
+        XCTAssertEqual(color(at: 0), textView.palette.focusDimmed, "Focus mode should dim the other sentences")
+        XCTAssertNotEqual(color(at: 0), color(at: (textView.string as NSString).length - 2),
+                          "Dimming should cover only what's outside the focused sentence")
         controller.setFocus(nil)
-        XCTAssertFalse(dimmed(layoutManager), "Turning focus mode off should remove all dimming")
+        let storage = try XCTUnwrap(textView.textStorage)
+        var dimmed = false
+        storage.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if (value as? NSColor) == textView.palette.focusDimmed { dimmed = true }
+        }
+        XCTAssertFalse(dimmed, "Turning focus mode off should remove all dimming")
     }
 
-    private func dimmed(_ layoutManager: NSTextLayoutManager) -> Bool {
-        var found = false
-        layoutManager.enumerateRenderingAttributes(from: layoutManager.documentRange.location, reverse: false) { _, attributes, _ in
-            if attributes[.foregroundColor] != nil { found = true }
-            return !found
-        }
-        return found
+    func testRestylingKeepsFocusDimming() {
+        controller.load(MarkdownDocument(text: "One here. Two **bold** there.\n\nThree.\n"))
+        controller.restyleAllNow()
+        controller.setFocus(.paragraph)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        controller.restyleAllNow()
+        let three = (textView.string as NSString).range(of: "Three").location
+        XCTAssertEqual(color(at: three), textView.palette.focusDimmed, "Restyling shouldn't undo focus mode's dimming")
+    }
+
+    private func color(at location: Int) -> NSColor? {
+        textView.textStorage?.attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor
     }
 
     func testCountsUpdateAfterLoading() {
