@@ -34,7 +34,7 @@ final class FocusModeTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         let dimmedCount = darkPixels(in: text.screenshot())
 
-        window.typeKey("f", modifierFlags: [.command, .shift])
+        toggleFocusMode(app)
         Thread.sleep(forTimeInterval: 1)
         let shot = text.screenshot()
         add(XCTAttachment(screenshot: shot))
@@ -68,13 +68,21 @@ final class FocusModeTests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 10), "The preview didn't appear")
         window.textViews.firstMatch.click()
 
-        window.typeKey("f", modifierFlags: [.command, .shift])
+        toggleFocusMode(app)
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: preview)
         waitForExpectations(timeout: 5)
         XCTAssertTrue(window.textViews.firstMatch.exists, "Focus mode should keep the editor")
 
-        window.typeKey("f", modifierFlags: [.command, .shift])
+        toggleFocusMode(app)
         XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 5), "The preview didn't come back after focus mode")
+    }
+
+    /// Uses the View menu, since a typed shortcut doesn't always reach the menu in UI tests.
+    private func toggleFocusMode(_ app: XCUIApplication) {
+        app.menuBars.menuBarItems["View"].click()
+        let item = app.menuBars.menuBarItems["View"].menuItems["Focus Mode"]
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "View menu has no Focus Mode item")
+        item.click()
     }
 
     /// Counts pixels dark enough to be undimmed text on the light theme.
