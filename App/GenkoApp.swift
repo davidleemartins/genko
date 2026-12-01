@@ -21,6 +21,7 @@ struct GenkoApp: App {
             TextEditingCommands()
             FormatCommands()
             GenkoViewCommands()
+            ExportCommands()
             ToolbarCommands()
             GenkoHelpCommands()
         }

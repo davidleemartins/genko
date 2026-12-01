@@ -6,6 +6,11 @@ import XCTest
 final class FocusModeTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
+        SystemAlert.reportFirstSighting("before", name)
+    }
+
+    override func tearDownWithError() throws {
+        SystemAlert.reportFirstSighting("after", name)
     }
 
     func testTurningFocusModeOffRestoresTheText() throws {

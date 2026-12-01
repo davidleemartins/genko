@@ -10,6 +10,7 @@ final class MenuTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        SystemAlert.reportFirstSighting("before", name)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("GenkoMenuTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("menu-test.md")
@@ -17,6 +18,7 @@ final class MenuTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        SystemAlert.reportFirstSighting("after", name)
         app?.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -69,12 +71,28 @@ final class MenuTests: XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → ")). \(path[0]) has: \(titles(in: path[0]))", file: file, line: line)
             if index == path.count - 2 {
                 XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled", file: file, line: line)
+                // A submenu takes a moment to open after its parent is hovered.
+                if index > 0 && !waitUntilHittable(item) {
+                    container.hover()
+                    if !waitUntilHittable(item) {
+                        XCTFail("\(path.joined(separator: " → ")) never became clickable. On screen: \(ScreenWindows.describe(at: item.frame))", file: file, line: line)
+                    }
+                }
                 item.click()
             } else {
                 item.hover()
                 container = item
             }
         }
+    }
+
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && element.isHittable { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return element.exists && element.isHittable
     }
 
     private func titles(in menuName: String) -> String {
@@ -407,10 +425,14 @@ final class MenuTests: XCTestCase {
         editor.typeKey(.upArrow, modifierFlags: .command)
         let before = TextPixels.darkRows(in: editor.screenshot())
         choose("View", "Typewriter Scrolling")
-        Thread.sleep(forTimeInterval: 1)
-        let on = TextPixels.darkRows(in: editor.screenshot())
+        var on = TextPixels.darkRows(in: editor.screenshot())
+        let deadline = Date().addingTimeInterval(5)
+        while on.firstDarkFraction <= 0.35 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.5)
+            on = TextPixels.darkRows(in: editor.screenshot())
+        }
         XCTAssertGreaterThan(on.firstDarkFraction, 0.35,
-                             "With Typewriter Scrolling on, the first line should move down to the middle (top text at \(on.firstDarkFraction))")
+                             "With Typewriter Scrolling on, the first line should move down to the middle (top text at \(on.firstDarkFraction), before \(before.firstDarkFraction)). On screen: \(ScreenWindows.describe(at: editor.frame))")
         choose("View", "Typewriter Scrolling")
         Thread.sleep(forTimeInterval: 1)
         let off = TextPixels.darkRows(in: editor.screenshot())
@@ -460,6 +482,101 @@ final class MenuTests: XCTestCase {
         choose("View", "runToolbarCustomizationPalette:")
         XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5), "Customize Toolbar… showed no sheet")
         window.sheets.firstMatch.buttons["Done"].clickIfExists()
+    }
+}
+
+/// Lists other apps' windows that overlap a spot, to explain a click that can't land.
+enum ScreenWindows {
+    static func describe(at frame: CGRect) -> String {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return "window list unavailable"
+        }
+        let rows = list.compactMap { info -> String? in
+            guard let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsInfo),
+                  bounds.intersects(frame) else { return nil }
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let name = info[kCGWindowName as String] as? String ?? ""
+            return "\(owner) layer \(layer) \(name) \(bounds.integral)"
+        }
+        let alert = SystemAlert.text().map { " | system alert says: \($0)" } ?? ""
+        return (rows.isEmpty ? "nothing" : rows.joined(separator: " | ")) + alert
+    }
+}
+
+/// A system alert, such as a permission request, shown by UserNotificationCenter.
+enum SystemAlert {
+    /// The process that owns an on-screen UserNotificationCenter window, if any.
+    static var ownerPID: pid_t? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        for info in list where (info[kCGWindowOwnerName as String] as? String) == "UserNotificationCenter" {
+            if let pid = info[kCGWindowOwnerPID as String] as? Int { return pid_t(pid) }
+        }
+        return nil
+    }
+
+    private static var reported = false
+
+    /// Fails `test` the first time an alert is found on screen, with what it says,
+    /// so the log shows which test left it there.
+    static func reportFirstSighting(_ when: String, _ test: String) {
+        guard !reported, let text = text() else { return }
+        reported = true
+        XCTFail("A system alert was on screen \(when) \(test): \(text)")
+    }
+
+    /// The alert's text and buttons, or nil when none is showing.
+    static func text() -> String? {
+        guard let pid = ownerPID else { return nil }
+        var parts: [String] = windowNames(of: pid)
+        collect(AXUIElementCreateApplication(pid), into: &parts, depth: 0)
+        if parts.isEmpty {
+            return "(an alert is showing, but its text can't be read; accessibility trusted: \(AXIsProcessTrusted()))"
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// Waits up to `timeout` for an alert, then closes it by quitting
+    /// UserNotificationCenter. Returns what the alert said, or nil if none came.
+    static func dismiss(waitingUpTo timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while ownerPID == nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
+        guard let pid = ownerPID else { return nil }
+        let description = text() ?? ""
+        kill(pid, SIGTERM)
+        let gone = Date().addingTimeInterval(5)
+        while ownerPID != nil, Date() < gone { Thread.sleep(forTimeInterval: 0.25) }
+        return description
+    }
+
+    private static func windowNames(of pid: pid_t) -> [String] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.filter { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) }
+            .compactMap { $0[kCGWindowName as String] as? String }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func collect(_ element: AXUIElement, into parts: inout [String], depth: Int) {
+        guard depth < 8, parts.count < 20 else { return }
+        let role = attribute(element, kAXRoleAttribute) ?? ""
+        let words = [attribute(element, kAXValueAttribute), attribute(element, kAXTitleAttribute), attribute(element, kAXDescriptionAttribute)]
+            .compactMap { $0 }.filter { !$0.isEmpty }
+        if let first = words.first, role == kAXStaticTextRole || role == kAXButtonRole || role == kAXWindowRole {
+            parts.append(role == kAXButtonRole ? "[\(first)]" : first)
+        }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
+              let list = children as? [AXUIElement] else { return }
+        for child in list { collect(child, into: &parts, depth: depth + 1) }
+    }
+
+    private static func attribute(_ element: AXUIElement, _ name: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+        return value as? String
     }
 }
 
