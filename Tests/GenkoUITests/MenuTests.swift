@@ -60,7 +60,9 @@ final class MenuTests: XCTestCase {
         container.click()
         for (index, title) in path.dropFirst().enumerated() {
             // A title, or for AppKit's own items their action, such as "undo:".
-            let item = container.menuItems.matching(NSPredicate(format: "title == %@ OR identifier == %@", title, title)).firstMatch
+            // "A|B" matches either, for items whose title changes.
+            let options = title.components(separatedBy: "|")
+            let item = container.menuItems.matching(NSPredicate(format: "title IN %@ OR identifier IN %@", options, options)).firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → ")). \(path[0]) has: \(titles(in: path[0]))", file: file, line: line)
             if index == path.count - 2 {
                 XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled", file: file, line: line)
@@ -152,7 +154,8 @@ final class MenuTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(tried, 20, "Too few menu items were tried")
-        XCTAssertTrue(problems.isEmpty, "Menu items that failed:\n" + problems.joined(separator: "\n"))
+        problems.forEach { print("Menu item failed: \($0)") }
+        XCTAssertTrue(problems.isEmpty, "Menu items that failed: " + problems.joined(separator: "; "))
     }
 
     /// Closes sheets, panels, popovers and extra windows a command opened.
@@ -244,12 +247,13 @@ final class MenuTests: XCTestCase {
         choose("Edit", "Cut")
         XCTAssertEqual(editorText, "", "Edit → Cut didn't remove the text")
         choose("Edit", "Paste")
-        XCTAssertEqual(editorText, "copy me", "Edit → Paste didn't paste")
+        // macOS may capitalize the first word as it's typed.
+        XCTAssertEqual(editorText.lowercased(), "copy me", "Edit → Paste didn't paste")
         editor.typeKey("a", modifierFlags: .command)
         choose("Edit", "Copy")
         editor.typeKey(.rightArrow, modifierFlags: [])
         choose("Edit", "Paste")
-        XCTAssertEqual(editorText, "copy mecopy me", "Edit → Copy didn't copy")
+        XCTAssertEqual(editorText.lowercased(), "copy mecopy me", "Edit → Copy didn't copy")
         choose("Edit", "Select All")
         editor.typeText("x")
         XCTAssertEqual(editorText, "x", "Edit → Select All didn't select everything")
@@ -416,6 +420,9 @@ final class MenuTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertGreaterThan(window.frame.width, small.width, "Full screen didn't enlarge the window")
         assertNoError("Enter Full Screen")
+        // The menu bar hides in full screen until the pointer reaches the top.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).hover()
+        Thread.sleep(forTimeInterval: 2)
         choose("View", "toggleFullScreen:")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertEqual(window.frame.width, small.width, accuracy: 2, "Leaving full screen didn't restore the window")
@@ -425,9 +432,9 @@ final class MenuTests: XCTestCase {
         launch()
         let bold = window.toolbars.buttons.firstMatch
         XCTAssertTrue(bold.waitForExistence(timeout: 5), "The format toolbar isn't showing")
-        choose("View", "toggleToolbarShown:")
+        choose("View", "toggleToolbarShown:|Hide Toolbar|Show Toolbar")
         XCTAssertFalse(bold.waitForExistence(timeout: 2), "View → Hide Toolbar didn't hide it")
-        choose("View", "toggleToolbarShown:")
+        choose("View", "toggleToolbarShown:|Hide Toolbar|Show Toolbar")
         XCTAssertTrue(bold.waitForExistence(timeout: 5), "View → Show Toolbar didn't bring it back")
         choose("View", "runToolbarCustomizationPalette:")
         XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5), "Customize Toolbar… showed no sheet")
