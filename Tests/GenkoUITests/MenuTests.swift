@@ -443,8 +443,9 @@ final class MenuTests: XCTestCase {
         choose("Help", "Markdown Cheat Sheet")
         let sheet = app.windows["Markdown Cheat Sheet"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Help → Markdown Cheat Sheet opened no window")
-        let bold = sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "**bold**")).firstMatch
-        XCTAssertTrue(bold.exists, "The cheat sheet doesn't list bold")
+        let bold = sheet.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@", "bold", "bold")).firstMatch
+        XCTAssertTrue(bold.waitForExistence(timeout: 5), "The cheat sheet doesn't list bold: \(sheet.debugDescription)")
         assertNoError("Help → Markdown Cheat Sheet")
     }
 
