@@ -1,0 +1,474 @@
+import AppKit
+import XCTest
+
+/// Exercises every menu command, so a command that fails on a user's Mac
+/// (like Move To did) shows up in CI instead.
+final class MenuTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var folder: URL!
+    private var file: URL!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("GenkoMenuTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        file = folder.appendingPathComponent("menu-test.md")
+        try FileManager.default.copyItem(at: Self.sample, to: file)
+    }
+
+    override func tearDownWithError() throws {
+        app?.terminate()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    static var sample: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("TestFixtures/sample.md")
+    }
+
+    @discardableResult
+    private func launch(_ extra: [String] = []) -> XCUIElement {
+        app = XCUIApplication()
+        app.launchEnvironment["GENKO_OPEN_FILE"] = file.path
+        app.launchArguments += [
+            "-ApplePersistenceIgnoreState", "YES",
+            "-NSQuitAlwaysKeepsWindows", "NO",
+            "-theme", "light",
+            "-showWordCount", "YES",
+            "-showPreview", "NO",
+            "-previewLayout", "sideBySide",
+            "-focusMode", "NO",
+            "-typewriterScrolling", "NO",
+        ] + extra
+        app.launch()
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), "The document's window didn't open")
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "The editor didn't appear")
+        editor.click()
+        return window
+    }
+
+    private var window: XCUIElement { app.windows.firstMatch }
+    private var editor: XCUIElement { app.windows.firstMatch.textViews.firstMatch }
+    private var editorText: String { editor.value as? String ?? "" }
+
+    private func menu(_ name: String) -> XCUIElement { app.menuBars.menuBarItems[name] }
+
+    /// Clicks a menu item by its title, through any submenus on the way.
+    private func choose(_ path: String..., file: StaticString = #filePath, line: UInt = #line) {
+        var container = menu(path[0])
+        container.click()
+        for (index, title) in path.dropFirst().enumerated() {
+            let item = container.menuItems[title].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → "))", file: file, line: line)
+            if index == path.count - 2 {
+                XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled", file: file, line: line)
+                item.click()
+            } else {
+                item.hover()
+                container = item
+            }
+        }
+    }
+
+    /// Text in a sheet, dialog or alert that reads like an error. The editor's own
+    /// text is one value of the text view, so it isn't matched here.
+    private func visibleError() -> String? {
+        let pattern = "(?i)(cannot|can.t be|couldn.t|could not|isn.t available|error|failed)"
+        let containers = app.sheets.allElementsBoundByIndex + app.dialogs.allElementsBoundByIndex
+        for container in containers {
+            for text in container.staticTexts.allElementsBoundByIndex.prefix(50) {
+                let value = (text.value as? String) ?? text.label
+                if value.range(of: pattern, options: .regularExpression) != nil { return value }
+            }
+        }
+        return nil
+    }
+
+    private func assertNoError(_ step: String, file: StaticString = #filePath, line: UInt = #line) {
+        if let message = visibleError() {
+            XCTFail("\(step) showed an error: \(message)", file: file, line: line)
+        }
+    }
+
+    private func replaceText(with text: String) {
+        editor.click()
+        editor.typeKey("a", modifierFlags: .command)
+        editor.typeText(text)
+    }
+
+    // MARK: Every item
+
+    /// Clicks every enabled item in every menu and checks that none shows an
+    /// error. Items that close, quit or start system services are left out.
+    func testEveryMenuItemRunsWithoutAnError() throws {
+        launch()
+        let skipped: Set<String> = [
+            "Quit Genko", "Close", "Close All", "Close Window", "Hide Genko", "Hide Others", "Show All",
+            "Services", "Start Dictation…", "Emoji & Symbols", "AutoFill", "Writing Tools",
+            "Revert To", "Revert to Saved", "Browse All Versions…", "Enter Full Screen", "Exit Full Screen",
+            "Minimize", "Minimize All", "Zoom", "Zoom All", "Bring All to Front", "Merge All Windows",
+            "Settings…", "Print…", "Page Setup…", "Delete",
+        ]
+        var problems: [String] = []
+        var tried = 0
+        for menuName in ["File", "Edit", "Format", "View", "Window", "Help"] {
+            let bar = menu(menuName)
+            guard bar.exists else { problems.append("No \(menuName) menu"); continue }
+            bar.click()
+            let titles = bar.menus.firstMatch.children(matching: .menuItem).allElementsBoundByIndex
+                .filter { $0.isEnabled && !$0.title.isEmpty }
+                .map(\.title)
+            app.typeKey(.escape, modifierFlags: [])
+            for title in titles where !skipped.contains(title) {
+                bar.click()
+                let item = bar.menus.firstMatch.children(matching: .menuItem)[title]
+                guard item.exists, item.isEnabled else { app.typeKey(.escape, modifierFlags: []); continue }
+                // Items with a submenu are opened, not run.
+                if item.menus.firstMatch.exists || item.children(matching: .menu).count > 0 {
+                    item.hover()
+                    app.typeKey(.escape, modifierFlags: [])
+                    app.typeKey(.escape, modifierFlags: [])
+                    continue
+                }
+                item.click()
+                tried += 1
+                Thread.sleep(forTimeInterval: 1)
+                if let message = visibleError() {
+                    problems.append("\(menuName) → \(title): \(message)")
+                }
+                dismissAnything()
+                if !window.exists || !editor.exists {
+                    problems.append("\(menuName) → \(title) left no editor window")
+                    launch()
+                }
+            }
+        }
+        XCTAssertGreaterThan(tried, 20, "Too few menu items were tried")
+        XCTAssertTrue(problems.isEmpty, "Menu items that failed:\n" + problems.joined(separator: "\n"))
+    }
+
+    /// Closes sheets, panels, popovers and extra windows a command opened.
+    private func dismissAnything() {
+        for _ in 0..<3 {
+            if app.sheets.count == 0 && app.dialogs.count == 0 && app.popovers.count == 0 { break }
+            app.typeKey(.escape, modifierFlags: [])
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        for _ in 0..<2 where app.sheets.count > 0 {
+            app.sheets.firstMatch.buttons["Cancel"].firstMatch.clickIfExists()
+        }
+        // Close any extra windows, such as a new document, without saving.
+        while app.windows.count > 1 {
+            app.typeKey("w", modifierFlags: .command)
+            Thread.sleep(forTimeInterval: 0.5)
+            if let dontSave = app.sheets.buttons.matching(NSPredicate(format: "title BEGINSWITH 'Delete' OR title BEGINSWITH 'Don'")).allElementsBoundByIndex.first {
+                dontSave.click()
+            }
+            if app.windows.count > 1, app.sheets.count == 0, app.dialogs.count == 0 { continue }
+            break
+        }
+        if app.windows.count > 0, !editor.exists { app.windows.firstMatch.click() }
+    }
+
+    // MARK: File
+
+    func testNewOpensAnEmptyWindow() throws {
+        launch()
+        let before = app.windows.count
+        choose("File", "New")
+        XCTAssertTrue(app.windows.element(boundBy: before).waitForExistence(timeout: 10), "File → New opened no window")
+        assertNoError("File → New")
+    }
+
+    func testOpenShowsThePanel() throws {
+        launch()
+        choose("File", "Open…")
+        let panel = app.dialogs.firstMatch.exists ? app.dialogs.firstMatch : app.windows["Open"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 10) || app.sheets.firstMatch.exists, "File → Open… showed no panel")
+        assertNoError("File → Open…")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testSaveWritesTheFile() throws {
+        launch()
+        replaceText(with: "Saved by the menu test.")
+        choose("File", "Save")
+        let deadline = Date().addingTimeInterval(10)
+        var saved = ""
+        while Date() < deadline {
+            saved = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            if saved == "Saved by the menu test." { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertEqual(saved, "Saved by the menu test.", "File → Save didn't write the file")
+        assertNoError("File → Save")
+    }
+
+    func testDuplicateOpensACopy() throws {
+        launch()
+        let before = app.windows.count
+        choose("File", "Duplicate")
+        XCTAssertTrue(app.windows.element(boundBy: before).waitForExistence(timeout: 10), "File → Duplicate opened no window")
+        assertNoError("File → Duplicate")
+    }
+
+    func testRenameStartsEditingTheTitle() throws {
+        launch()
+        choose("File", "Rename…")
+        Thread.sleep(forTimeInterval: 1)
+        assertNoError("File → Rename…")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    // MARK: Edit
+
+    func testUndoRedoCutCopyPaste() throws {
+        launch()
+        replaceText(with: "one")
+        editor.typeText(" two")
+        choose("Edit", "Undo Typing")
+        XCTAssertFalse(editorText.hasSuffix("two"), "Edit → Undo didn't undo typing")
+        choose("Edit", "Redo Typing")
+        XCTAssertTrue(editorText.hasSuffix("two"), "Edit → Redo didn't redo typing")
+
+        replaceText(with: "copy me")
+        editor.typeKey("a", modifierFlags: .command)
+        choose("Edit", "Cut")
+        XCTAssertEqual(editorText, "", "Edit → Cut didn't remove the text")
+        choose("Edit", "Paste")
+        XCTAssertEqual(editorText, "copy me", "Edit → Paste didn't paste")
+        editor.typeKey("a", modifierFlags: .command)
+        choose("Edit", "Copy")
+        editor.typeKey(.rightArrow, modifierFlags: [])
+        choose("Edit", "Paste")
+        XCTAssertEqual(editorText, "copy mecopy me", "Edit → Copy didn't copy")
+        choose("Edit", "Select All")
+        editor.typeText("x")
+        XCTAssertEqual(editorText, "x", "Edit → Select All didn't select everything")
+    }
+
+    func testFindShowsTheFindBar() throws {
+        launch()
+        choose("Edit", "Find", "Find…")
+        XCTAssertTrue(window.searchFields.firstMatch.waitForExistence(timeout: 5), "Edit → Find → Find… showed no find bar")
+        assertNoError("Edit → Find")
+    }
+
+    func testSpellingTogglesTurnOnAndOff() throws {
+        launch()
+        for title in ["Check Spelling While Typing", "Check Grammar With Spelling"] {
+            choose("Edit", "Spelling and Grammar", title)
+            choose("Edit", "Spelling and Grammar", title)
+            assertNoError("Edit → Spelling and Grammar → \(title)")
+        }
+    }
+
+    // MARK: Format
+
+    func testEveryFormatCommand() throws {
+        launch()
+        let cases: [(path: [String], input: String, expected: String)] = [
+            (["Bold"], "word", "**word**"),
+            (["Italic"], "word", "*word*"),
+            (["Strikethrough"], "word", "~~word~~"),
+            (["Inline Code"], "word", "`word`"),
+            (["Link"], "word", "[word](https://)"),
+            (["Heading", "Heading 1"], "Title", "# Title"),
+            (["Heading", "Heading 2"], "Title", "## Title"),
+            (["Heading", "Heading 3"], "Title", "### Title"),
+            (["Heading", "Heading 4"], "Title", "#### Title"),
+            (["Heading", "Heading 5"], "Title", "##### Title"),
+            (["Heading", "Heading 6"], "Title", "###### Title"),
+            (["Block Quote"], "quote", "> quote"),
+            (["Code Block"], "code", "```\ncode\n```"),
+            (["Bulleted List"], "item", "- item"),
+            (["Numbered List"], "item", "1. item"),
+        ]
+        for test in cases {
+            replaceText(with: test.input)
+            editor.typeKey("a", modifierFlags: .command)
+            let path = ["Format"] + test.path
+            switch path.count {
+            case 2: choose(path[0], path[1])
+            default: choose(path[0], path[1], path[2])
+            }
+            let name = path.joined(separator: " → ")
+            XCTAssertTrue(editorText.hasPrefix(test.expected), "\(name) gave \(editorText.debugDescription), expected \(test.expected.debugDescription)")
+            editor.typeKey("z", modifierFlags: .command)
+            XCTAssertEqual(editorText, test.input, "Undo after \(name) didn't restore the text")
+        }
+    }
+
+    func testInsertTableSheet() throws {
+        launch()
+        replaceText(with: "Intro")
+        choose("Format", "Insert Table…")
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Format → Insert Table… showed no sheet")
+        sheet.buttons["Insert"].click()
+        XCTAssertTrue(editorText.contains("| Column 1 |"), "Insert Table… didn't insert a table")
+        assertNoError("Format → Insert Table…")
+    }
+
+    // MARK: View
+
+    func testShowPreviewTurnsOnAndOff() throws {
+        launch()
+        choose("View", "Show Preview")
+        XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 10), "View → Show Preview showed no preview")
+        for layout in ["Side by Side", "Preview Only", "Separate Window"] where menuHas("View", "Preview Layout", layout) {
+            choose("View", "Preview Layout", layout)
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 5), "Preview Layout → \(layout) lost the preview")
+            if layout == "Preview Only" { app.windows.firstMatch.click() }
+            assertNoError("View → Preview Layout → \(layout)")
+        }
+        choose("View", "Preview Layout", "Side by Side")
+        choose("View", "Show Preview")
+        let gone = NSPredicate(format: "exists == false")
+        expectation(for: gone, evaluatedWith: app.webViews.firstMatch)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(editor.exists, "Turning the preview off lost the editor")
+    }
+
+    private func menuHas(_ path: String...) -> Bool {
+        var container = menu(path[0])
+        container.click()
+        for title in path.dropFirst().dropLast() {
+            let item = container.menuItems[title].firstMatch
+            guard item.waitForExistence(timeout: 2) else { app.typeKey(.escape, modifierFlags: []); return false }
+            item.hover()
+            container = item
+        }
+        let found = container.menuItems[path.last!].firstMatch.waitForExistence(timeout: 2)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        return found
+    }
+
+    func testEveryTheme() throws {
+        launch()
+        for theme in ["Light", "Sepia", "Dark", "System"] where menuHas("View", "Theme", theme) {
+            choose("View", "Theme", theme)
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertTrue(editor.exists, "Theme → \(theme) lost the editor")
+            assertNoError("View → Theme → \(theme)")
+        }
+    }
+
+    func testStatusBarTurnsOnAndOff() throws {
+        launch()
+        let stat = window.buttons["statusStat"]
+        XCTAssertTrue(stat.waitForExistence(timeout: 5), "The status bar isn't showing")
+        choose("View", "Show Status Bar")
+        XCTAssertFalse(stat.waitForExistence(timeout: 2), "View → Show Status Bar didn't hide it")
+        choose("View", "Show Status Bar")
+        XCTAssertTrue(stat.waitForExistence(timeout: 5), "View → Show Status Bar didn't bring it back")
+        stat.click()
+        XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 5), "The statistics popover didn't open")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testFocusModeTurnsOnAndOffCleanly() throws {
+        launch()
+        let normal = TextPixels.dark(in: editor.screenshot())
+        for unit in ["Sentence", "Paragraph"] {
+            choose("View", "Focus On", unit)
+            choose("View", "Focus Mode")
+            Thread.sleep(forTimeInterval: 1)
+            let focused = TextPixels.dark(in: editor.screenshot())
+            XCTAssertLessThan(focused, normal / 2, "Focus Mode (\(unit)) didn't dim the other text (\(normal) → \(focused) dark pixels)")
+            choose("View", "Focus Mode")
+            Thread.sleep(forTimeInterval: 1)
+            let restored = TextPixels.dark(in: editor.screenshot())
+            XCTAssertGreaterThan(restored, normal * 8 / 10, "Turning Focus Mode (\(unit)) off left text dimmed (\(normal) → \(restored) dark pixels)")
+        }
+    }
+
+    func testTypewriterScrollingTurnsOnAndOffCleanly() throws {
+        launch()
+        editor.typeKey(.upArrow, modifierFlags: .command)
+        let before = TextPixels.darkRows(in: editor.screenshot())
+        choose("View", "Typewriter Scrolling")
+        Thread.sleep(forTimeInterval: 1)
+        let on = TextPixels.darkRows(in: editor.screenshot())
+        XCTAssertGreaterThan(on.firstDarkFraction, 0.35,
+                             "With Typewriter Scrolling on, the first line should move down to the middle (top text at \(on.firstDarkFraction))")
+        choose("View", "Typewriter Scrolling")
+        Thread.sleep(forTimeInterval: 1)
+        let off = TextPixels.darkRows(in: editor.screenshot())
+        XCTAssertLessThan(abs(off.firstDarkFraction - before.firstDarkFraction), 0.05,
+                          "Turning Typewriter Scrolling off didn't put the text back without a click (\(before.firstDarkFraction) → \(off.firstDarkFraction))")
+    }
+
+    func testFullScreenEntersAndExits() throws {
+        launch()
+        let small = window.frame
+        window.typeKey("f", modifierFlags: [.command, .control])
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertGreaterThan(window.frame.width, small.width, "Full screen didn't enlarge the window")
+        assertNoError("Enter Full Screen")
+        window.typeKey("f", modifierFlags: [.command, .control])
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertEqual(window.frame.width, small.width, accuracy: 2, "Leaving full screen didn't restore the window")
+    }
+
+    func testToolbarHidesAndShows() throws {
+        launch()
+        let bold = window.toolbars.buttons.firstMatch
+        XCTAssertTrue(bold.waitForExistence(timeout: 5), "The format toolbar isn't showing")
+        choose("View", "Hide Toolbar")
+        XCTAssertFalse(bold.waitForExistence(timeout: 2), "View → Hide Toolbar didn't hide it")
+        choose("View", "Show Toolbar")
+        XCTAssertTrue(bold.waitForExistence(timeout: 5), "View → Show Toolbar didn't bring it back")
+        choose("View", "Customize Toolbar…")
+        XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5), "Customize Toolbar… showed no sheet")
+        window.sheets.firstMatch.buttons["Done"].clickIfExists()
+    }
+}
+
+/// Measures dark text in a screenshot of the light theme.
+enum TextPixels {
+    struct Rows {
+        /// How far down the image the first row with dark text is, from 0 to 1.
+        let firstDarkFraction: Double
+    }
+
+    static func dark(in screenshot: XCUIScreenshot) -> Int {
+        var count = 0
+        scan(screenshot) { _, _, dark in if dark { count += 1 } }
+        return count
+    }
+
+    static func darkRows(in screenshot: XCUIScreenshot) -> Rows {
+        var first: Int?
+        var height = 1
+        scan(screenshot) { y, h, dark in
+            height = h
+            if dark, first == nil || y < first! { first = y }
+        }
+        return Rows(firstDarkFraction: Double(first ?? height) / Double(height))
+    }
+
+    private static func scan(_ screenshot: XCUIScreenshot, _ visit: (Int, Int, Bool) -> Void) {
+        guard let cgImage = screenshot.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
+            for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let luminance = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
+                visit(y, rep.pixelsHigh, luminance < 0.35)
+            }
+        }
+    }
+}
+
+extension XCUIElement {
+    func clickIfExists() {
+        if exists { click() }
+    }
+}
