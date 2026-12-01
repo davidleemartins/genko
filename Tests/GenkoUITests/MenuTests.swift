@@ -498,7 +498,23 @@ enum ScreenWindows {
             let name = info[kCGWindowName as String] as? String ?? ""
             return "\(owner) layer \(layer) \(name) \(bounds.integral)"
         }
-        return rows.isEmpty ? "nothing" : rows.joined(separator: " | ")
+        let alert = SystemAlert.text().map { " | system alert says: \($0)" } ?? ""
+        return (rows.isEmpty ? "nothing" : rows.joined(separator: " | ")) + alert
+    }
+}
+
+/// A system alert, such as a permission request, shown by UserNotificationCenter.
+enum SystemAlert {
+    /// The alert's text and buttons, or nil when none is showing.
+    static func text() -> String? {
+        let center = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
+        guard center.state != .notRunning, center.windows.count > 0 else { return nil }
+        let texts = center.staticTexts.allElementsBoundByIndex.prefix(10)
+            .map { ($0.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? $0.label }
+            .filter { !$0.isEmpty }
+        let buttons = center.buttons.allElementsBoundByIndex.prefix(5).map(\.title).filter { !$0.isEmpty }
+        let description = (texts + buttons.map { "[\($0)]" }).joined(separator: " ")
+        return description.isEmpty ? "(no readable text)" : description
     }
 }
 

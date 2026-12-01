@@ -9,6 +9,9 @@ final class ExportMenuTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        if let alert = SystemAlert.text() {
+            XCTFail("A system alert was already showing before \(name): \(alert)")
+        }
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("GenkoExportMenu-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("Out"), withIntermediateDirectories: true)
         file = folder.appendingPathComponent("export-test.md")
@@ -16,6 +19,9 @@ final class ExportMenuTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        if let alert = SystemAlert.text() {
+            XCTFail("\(name) left a system alert on screen: \(alert)")
+        }
         app?.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
