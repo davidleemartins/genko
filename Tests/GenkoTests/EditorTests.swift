@@ -262,10 +262,12 @@ final class EditorTests: XCTestCase {
     func testFocusModeOffRemovesTheDimming() throws {
         controller.load(MarkdownDocument(text: "First sentence. Second one.\n\nNext paragraph here.\n"))
         controller.restyleAllNow()
+        let next = (textView.string as NSString).range(of: "Next").location
+        textView.setSelectedRange(NSRange(location: next, length: 0))
         controller.setFocus(.sentence)
         XCTAssertEqual(color(at: 0), textView.palette.focusDimmed, "Focus mode should dim the other sentences")
-        XCTAssertNotEqual(color(at: 0), color(at: (textView.string as NSString).length - 2),
-                          "Dimming should cover only what's outside the focused sentence")
+        XCTAssertNotEqual(color(at: next), textView.palette.focusDimmed,
+                          "The focused sentence should keep its own color")
         controller.setFocus(nil)
         let storage = try XCTUnwrap(textView.textStorage)
         var dimmed = false
