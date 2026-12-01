@@ -102,7 +102,9 @@ final class ExportMenuTests: XCTestCase {
         choose("File", "Export", "PDF…")
         let export = app.windows.buttons["Export"].firstMatch
         XCTAssertTrue(export.waitForExistence(timeout: 10), "Export → PDF… showed no save panel with the preview focused")
-        app.typeKey(.escape, modifierFlags: [])
+        app.windows.buttons["Cancel"].firstMatch.clickIfExists()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: export)
+        waitForExpectations(timeout: 10)
     }
 
     func testPrintShowsThePrintPanel() throws {
@@ -112,6 +114,8 @@ final class ExportMenuTests: XCTestCase {
         let panel = cancel.waitForExistence(timeout: 20) ? cancel : app.dialogs.buttons["Cancel"].firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 5), "File → Print… showed no print panel")
         panel.click()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: panel)
+        waitForExpectations(timeout: 10)
     }
 
     func testCopyAsHTMLPutsHTMLOnTheClipboard() throws {

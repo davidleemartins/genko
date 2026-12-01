@@ -69,12 +69,28 @@ final class MenuTests: XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → ")). \(path[0]) has: \(titles(in: path[0]))", file: file, line: line)
             if index == path.count - 2 {
                 XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled", file: file, line: line)
+                // A submenu takes a moment to open after its parent is hovered.
+                if index > 0 && !waitUntilHittable(item) {
+                    container.hover()
+                    if !waitUntilHittable(item) {
+                        XCTFail("\(path.joined(separator: " → ")) never became clickable. On screen: \(ScreenWindows.describe(at: item.frame))", file: file, line: line)
+                    }
+                }
                 item.click()
             } else {
                 item.hover()
                 container = item
             }
         }
+    }
+
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && element.isHittable { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return element.exists && element.isHittable
     }
 
     private func titles(in menuName: String) -> String {
@@ -407,10 +423,14 @@ final class MenuTests: XCTestCase {
         editor.typeKey(.upArrow, modifierFlags: .command)
         let before = TextPixels.darkRows(in: editor.screenshot())
         choose("View", "Typewriter Scrolling")
-        Thread.sleep(forTimeInterval: 1)
-        let on = TextPixels.darkRows(in: editor.screenshot())
+        var on = TextPixels.darkRows(in: editor.screenshot())
+        let deadline = Date().addingTimeInterval(5)
+        while on.firstDarkFraction <= 0.35 && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.5)
+            on = TextPixels.darkRows(in: editor.screenshot())
+        }
         XCTAssertGreaterThan(on.firstDarkFraction, 0.35,
-                             "With Typewriter Scrolling on, the first line should move down to the middle (top text at \(on.firstDarkFraction))")
+                             "With Typewriter Scrolling on, the first line should move down to the middle (top text at \(on.firstDarkFraction), before \(before.firstDarkFraction)). On screen: \(ScreenWindows.describe(at: editor.frame))")
         choose("View", "Typewriter Scrolling")
         Thread.sleep(forTimeInterval: 1)
         let off = TextPixels.darkRows(in: editor.screenshot())
@@ -460,6 +480,25 @@ final class MenuTests: XCTestCase {
         choose("View", "runToolbarCustomizationPalette:")
         XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5), "Customize Toolbar… showed no sheet")
         window.sheets.firstMatch.buttons["Done"].clickIfExists()
+    }
+}
+
+/// Lists other apps' windows that overlap a spot, to explain a click that can't land.
+enum ScreenWindows {
+    static func describe(at frame: CGRect) -> String {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return "window list unavailable"
+        }
+        let rows = list.compactMap { info -> String? in
+            guard let boundsInfo = info[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsInfo),
+                  bounds.intersects(frame) else { return nil }
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let name = info[kCGWindowName as String] as? String ?? ""
+            return "\(owner) layer \(layer) \(name) \(bounds.integral)"
+        }
+        return rows.isEmpty ? "nothing" : rows.joined(separator: " | ")
     }
 }
 
