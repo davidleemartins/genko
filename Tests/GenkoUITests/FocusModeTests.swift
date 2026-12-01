@@ -44,6 +44,39 @@ final class FocusModeTests: XCTestCase {
                              "After focus mode is off, the text should be dark again (\(dimmedCount) → \(restoredCount) dark pixels)")
     }
 
+    func testFocusModeHidesThePreviewUntilItsOff() throws {
+        let sample = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("TestFixtures/sample.md")
+        let app = XCUIApplication()
+        app.launchEnvironment["GENKO_OPEN_FILE"] = sample.path
+        app.launchArguments += [
+            "-ApplePersistenceIgnoreState", "YES",
+            "-showPreview", "YES",
+            "-previewLayout", "sideBySide",
+            "-focusMode", "NO",
+            "-typewriterScrolling", "NO",
+        ]
+        app.launch()
+        defer { app.terminate() }
+
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), "The sample document's window didn't open")
+        let preview = window.webViews.firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), "The preview didn't appear")
+        window.textViews.firstMatch.click()
+
+        window.typeKey("f", modifierFlags: [.command, .shift])
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: preview)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(window.textViews.firstMatch.exists, "Focus mode should keep the editor")
+
+        window.typeKey("f", modifierFlags: [.command, .shift])
+        XCTAssertTrue(window.webViews.firstMatch.waitForExistence(timeout: 5), "The preview didn't come back after focus mode")
+    }
+
     /// Counts pixels dark enough to be undimmed text on the light theme.
     private func darkPixels(in screenshot: XCUIScreenshot) -> Int {
         guard let cgImage = screenshot.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 0 }

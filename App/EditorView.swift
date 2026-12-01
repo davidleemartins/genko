@@ -28,6 +28,22 @@ struct EditorView: View {
         PreviewLayout(rawValue: layoutName) ?? .sideBySide
     }
 
+    /// Focus mode hides the preview while it's on and brings it back afterwards.
+    private var previewShown: Bool {
+        showPreview && !focusMode
+    }
+
+    /// The View menu's Show Preview. Turning the preview on ends focus mode.
+    private var previewToggle: Binding<Bool> {
+        Binding(
+            get: { previewShown },
+            set: { visible in
+                showPreview = visible
+                if visible { focusMode = false }
+            }
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             content
@@ -44,9 +60,12 @@ struct EditorView: View {
                 controller.textView?.insertTable(rows: rows, columns: columns)
             }
         }
-        .focusedSceneValue(\.previewVisible, $showPreview)
+        .focusedSceneValue(\.previewVisible, previewToggle)
         .focusedSceneValue(\.tableSheetVisible, $showTableSheet)
-        .onChange(of: focusMode) { applyFocusMode() }
+        .onChange(of: focusMode) {
+            applyFocusMode()
+            updatePreview()
+        }
         .onChange(of: focusUnitName) { applyFocusMode() }
         .onChange(of: typewriterScrolling) {
             controller.textView?.typewriterScrolling = typewriterScrolling
@@ -76,9 +95,9 @@ struct EditorView: View {
 
     @ViewBuilder private var content: some View {
         let editor = controller.makeEditorViewIfNeeded()
-        if showPreview && layout == .sideBySide {
+        if previewShown && layout == .sideBySide {
             SplitHost(left: editor, right: preview.webView)
-        } else if showPreview && layout == .previewOnly {
+        } else if previewShown && layout == .previewOnly {
             HostedView(view: preview.webView)
         } else {
             HostedView(view: editor)
@@ -108,7 +127,7 @@ struct EditorView: View {
     }
 
     /// Dims all but the current sentence or paragraph, and hides the window's title,
-    /// toolbar and status bar while focus mode is on.
+    /// toolbar, status bar and preview while focus mode is on.
     private func applyFocusMode() {
         let unit = FocusUnit(rawValue: focusUnitName) ?? .sentence
         controller.setFocus(focusMode ? unit : nil)
@@ -120,8 +139,8 @@ struct EditorView: View {
 
     /// Shows or hides the preview to match the window's setting and the chosen layout.
     private func updatePreview() {
-        preview.isActive = showPreview
-        if showPreview && layout == .separateWindow {
+        preview.isActive = previewShown
+        if previewShown && layout == .separateWindow {
             // Wait a turn so the editor is in its window.
             DispatchQueue.main.async {
                 preview.showWindow(title: previewTitle, beside: controller.textView?.window)
@@ -129,7 +148,7 @@ struct EditorView: View {
         } else {
             preview.closeWindow()
         }
-        if !(showPreview && layout == .previewOnly) {
+        if !(previewShown && layout == .previewOnly) {
             DispatchQueue.main.async {
                 if let textView = controller.textView, let window = textView.window,
                    !(window.firstResponder is NSTextView) {
