@@ -26,6 +26,12 @@ targets:
     platform: macOS
     sources:
       - path: App
+      - path: Resources/Preview
+        type: folder
+        buildPhase: resources
+      - path: Resources/KaTeX
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: GenkoCore
     settings:

@@ -18,6 +18,9 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
     @Published private(set) var wordCount = 0
 
     private(set) weak var textView: GenkoTextView?
+    /// The editor's scroll view, made once and kept, so switching preview
+    /// layouts never rebuilds the text view or loses its undo history.
+    private(set) var editorView: NSScrollView?
     private(set) var document: MarkdownDocument?
     weak var undoManager: UndoManager?
 
@@ -35,13 +38,69 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
     private var wordCountWork: DispatchWorkItem?
     private let workQueue = DispatchQueue(label: "com.davidleemartins.genko.styling", qos: .userInitiated)
 
+    /// Called with the full text after each change, and after loading.
+    var onTextChange: ((String) -> Void)?
+    /// Called when the editor scrolls, with the UTF-16 offset of the first visible
+    /// line and how far (0 to 1) that line is scrolled past the top.
+    var onScroll: ((Int, Double) -> Void)?
+
+    private var scrollObserver: NSObjectProtocol?
+
+    deinit {
+        if let scrollObserver {
+            NotificationCenter.default.removeObserver(scrollObserver)
+        }
+    }
+
     // MARK: Setup
+
+    /// The editor's scroll view, made on first use.
+    func makeEditorViewIfNeeded() -> NSScrollView {
+        if let editorView { return editorView }
+        let (scrollView, textView) = GenkoTextView.makeScrollable()
+        attach(textView)
+        return scrollView
+    }
 
     func attach(_ textView: GenkoTextView) {
         self.textView = textView
+        editorView = textView.enclosingScrollView
         textView.delegate = self
         textView.textStorage?.delegate = self
         applyPaletteToView()
+
+        if let scrollObserver {
+            NotificationCenter.default.removeObserver(scrollObserver)
+            self.scrollObserver = nil
+        }
+        if let clipView = textView.enclosingScrollView?.contentView {
+            clipView.postsBoundsChangedNotifications = true
+            scrollObserver = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: clipView, queue: .main
+            ) { [weak self] _ in
+                self?.reportScroll()
+            }
+        }
+    }
+
+    /// Works out which line is at the top of the editor and reports it.
+    func reportScroll() {
+        guard let onScroll, let position = topVisiblePosition() else { return }
+        onScroll(position.offset, position.fraction)
+    }
+
+    /// The first visible paragraph's UTF-16 offset, and how far it's scrolled past the top.
+    func topVisiblePosition() -> (offset: Int, fraction: Double)? {
+        guard let textView,
+              let layoutManager = textView.textLayoutManager,
+              let contentManager = layoutManager.textContentManager else { return nil }
+        let top = textView.visibleRect.minY - textView.textContainerOrigin.y
+        if top <= 0 { return (0, 0) }
+        guard let fragment = layoutManager.textLayoutFragment(for: CGPoint(x: 0, y: top)) else { return nil }
+        let offset = contentManager.offset(from: contentManager.documentRange.location, to: fragment.rangeInElement.location)
+        let frame = fragment.layoutFragmentFrame
+        let fraction = frame.height > 0 ? min(max((top - frame.minY) / frame.height, 0), 1) : 0
+        return (offset, Double(fraction))
     }
 
     /// Shows `document` in the editor, replacing whatever was there.
@@ -56,6 +115,7 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         textView.typingAttributes = palette.typingAttributes
         restyleAll()
         updateWordCount(after: 0)
+        onTextChange?(document.text)
     }
 
     func setPalette(_ palette: EditorPalette) {
@@ -93,12 +153,37 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
 
     func textDidChange(_ notification: Notification) {
         guard let textView else { return }
-        document?.text = textView.string
+        let text = textView.string
+        document?.text = text
         updateWordCount(after: Self.wordCountDelay)
+        onTextChange?(text)
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? {
         undoManager
+    }
+
+    /// Picks the style for new text from the block it's typed in, rather than
+    /// copying the character before. Otherwise text typed after `**bold**` would
+    /// look bold until the next restyle.
+    func textView(
+        _ textView: NSTextView,
+        shouldChangeTypingAttributes oldTypingAttributes: [String: Any],
+        toAttributes newTypingAttributes: [NSAttributedString.Key: Any]
+    ) -> [NSAttributedString.Key: Any] {
+        palette.attributes(for: typingStyle(in: textView))
+    }
+
+    func typingStyle(in textView: NSTextView) -> TextStyle {
+        guard let storage = textView.textStorage else { return .plain }
+        let location = min(textView.selectedRange().location, storage.length)
+        guard location > 0 else { return .plain }
+        let character = (storage.string as NSString).character(at: location - 1)
+        let packed = storage.attribute(.genkoStyle, at: location - 1, effectiveRange: nil) as? Int
+        return TypingStyle.style(
+            after: packed.map(TextStyle.init(packed:)) ?? .plain,
+            afterLineBreak: character == 0x0A || character == 0x0D
+        )
     }
 
     // MARK: Restyling

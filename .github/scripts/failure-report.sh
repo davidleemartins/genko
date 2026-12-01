@@ -23,7 +23,7 @@ PATTERN='(error:|fatal error|\*\* (BUILD|TEST|ARCHIVE) FAILED|Testing failed|Tes
   echo "Commit \`${SHA:0:7}\` · [full logs](${RUN_URL})"
   echo
   found=0
-  for step in setup:"Project setup" core-test:"GenkoCore tests (swift test)" build:"App build" test:"Unit tests"; do
+  for step in setup:"Project setup" core-test:"GenkoCore tests (swift test)" build:"App build" test:"Unit tests" uitest:"UI tests"; do
     name="${step%%:*}"
     label="${step#*:}"
     log="$LOG_DIR/$name.log"

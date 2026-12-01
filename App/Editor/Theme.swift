@@ -133,6 +133,7 @@ final class EditorPalette {
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font(for: style),
             .paragraphStyle: paragraphStyle(headingLevel: style.headingLevel),
+            .genkoStyle: style.packed,
         ]
 
         let color: NSColor
@@ -173,4 +174,10 @@ final class EditorPalette {
     var typingAttributes: [NSAttributedString.Key: Any] {
         attributes(for: .plain)
     }
+}
+
+extension NSAttributedString.Key {
+    /// The Markdown style a run was given, packed with `TextStyle.packed`.
+    /// Text typed next reads it to pick its own style.
+    static let genkoStyle = NSAttributedString.Key("com.davidleemartins.genko.style")
 }

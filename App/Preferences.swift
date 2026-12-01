@@ -6,6 +6,8 @@ enum PreferenceKey {
     static let showWordCount = "showWordCount"
     static let continuousSpellChecking = "continuousSpellChecking"
     static let grammarChecking = "grammarChecking"
+    static let showPreview = "showPreview"
+    static let previewLayout = "previewLayout"
 }
 
 enum Preferences {
@@ -15,6 +17,8 @@ enum Preferences {
             PreferenceKey.showWordCount: true,
             PreferenceKey.continuousSpellChecking: true,
             PreferenceKey.grammarChecking: true,
+            PreferenceKey.showPreview: false,
+            PreferenceKey.previewLayout: PreviewLayout.sideBySide.rawValue,
         ])
     }
 }
