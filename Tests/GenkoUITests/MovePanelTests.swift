@@ -1,6 +1,8 @@
 import XCTest
 
-/// File → Move To… must show its panel. David saw "Cannot display the move panel" on his Mac.
+/// File → Move To… must show Genko's folder chooser. The system Move panel fails on
+/// David's Mac with ViewBridge error 14, though it works on the test Mac, so the
+/// test checks that the panel is Genko's own.
 final class MovePanelTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -23,12 +25,17 @@ final class MovePanelTests: XCTestCase {
 
         let app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = copy.path
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-showPreview", "NO"]
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
+        // With the preview showing and clicked, so Move To doesn't depend on the editor having focus.
+        app.launchEnvironment["GENKO_TEST_DEFAULTS"] = "showPreview=YES;previewLayout=sideBySide;focusMode=NO"
         app.launch()
         defer { app.terminate() }
 
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20), "The document's window didn't open")
+        let preview = window.webViews.firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), "The preview didn't appear")
+        preview.click()
 
         let fileMenu = app.menuBars.menuBarItems["File"]
         fileMenu.click()
@@ -36,17 +43,18 @@ final class MovePanelTests: XCTestCase {
         XCTAssertTrue(moveItem.waitForExistence(timeout: 5), "File menu has no Move To… item")
         moveItem.click()
 
-        let panel = window.sheets.firstMatch
-        let appeared = panel.waitForExistence(timeout: 10)
-        let errorAlert = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Cannot display'")).firstMatch
+        let move = app.buttons["Move"].firstMatch
+        XCTAssertTrue(move.waitForExistence(timeout: 10), "Move To… didn't show a panel with a Move button")
+        let errorAlert = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Cannot display' OR value CONTAINS 'ViewBridge'")).firstMatch
         XCTAssertFalse(errorAlert.exists, "Move To… showed an error instead of its panel")
-        XCTAssertTrue(appeared, "Move To… didn't show its panel")
-        XCTAssertTrue(panel.buttons["Move"].waitForExistence(timeout: 5), "The panel has no Move button")
+        let ours = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Choose a folder to move' OR label BEGINSWITH 'Choose a folder to move'")).firstMatch
+        XCTAssertTrue(ours.waitForExistence(timeout: 5), "Move To… showed the system Move panel, not Genko's folder chooser")
 
         // Go to the destination folder and move the document there.
-        panel.typeKey("g", modifierFlags: [.command, .shift])
-        panel.typeText(destination.path + "\n")
-        panel.buttons["Move"].click()
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeText(destination.path + "\n")
+        Thread.sleep(forTimeInterval: 1)
+        move.click()
 
         let moved = destination.appendingPathComponent("move-test.md")
         let deadline = Date().addingTimeInterval(10)
