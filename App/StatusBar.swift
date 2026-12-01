@@ -60,6 +60,9 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .help("Show statistics")
             .accessibilityIdentifier("statusStat")
+            .accessibilityLabel("Statistics")
+            .accessibilityValue(stat.label(for: counts))
+            .accessibilityHint("Shows every count, and lets you pick the one shown here")
             .popover(isPresented: $showDetails, arrowEdge: .top) {
                 StatisticsDetails(counts: counts, statName: $statName)
             }

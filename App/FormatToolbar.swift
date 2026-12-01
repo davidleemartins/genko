@@ -19,6 +19,8 @@ struct FormatToolbar: CustomizableToolbarContent {
                 Label("Heading", systemImage: "textformat.size")
             }
             .help("Heading")
+            .accessibilityLabel("Heading")
+            .accessibilityHint("Turns the line into a heading of the level you pick")
         }
 
         item("bold", "Bold", "bold", #selector(GenkoTextView.formatBold(_:)))
