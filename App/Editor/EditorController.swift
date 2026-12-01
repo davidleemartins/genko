@@ -318,10 +318,11 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         guard let textView,
               let layoutManager = textView.textLayoutManager,
               let content = layoutManager.textContentManager else { return }
+        let previous = focusedRange
         layoutManager.removeRenderingAttribute(.foregroundColor, for: content.documentRange)
         guard let focusUnit else {
             focusedRange = nil
-            textView.needsDisplay = true
+            if previous != nil { redrawFocus(changed: nil) }
             return
         }
         let text = textView.string as NSString
@@ -336,6 +337,21 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
                 layoutManager.addRenderingAttribute(.foregroundColor, value: palette.focusDimmed, for: textRange)
             }
         }
+        if previous != focus {
+            redrawFocus(changed: previous.map { FocusRange.span(covering: $0, focus, length: text.length) })
+        }
+    }
+
+    /// TextKit 2 keeps drawing laid-out text with the rendering attributes it had,
+    /// so the text whose dimming changed is laid out again. `changed` nil means
+    /// the whole document, as when focus mode turns on or off.
+    private func redrawFocus(changed: NSRange?) {
+        guard let textView,
+              let layoutManager = textView.textLayoutManager,
+              let content = layoutManager.textContentManager else { return }
+        let range = changed.flatMap { content.genkoTextRange(for: $0) } ?? content.documentRange
+        layoutManager.invalidateLayout(for: range)
+        layoutManager.textViewportLayoutController.layoutViewport()
         textView.needsDisplay = true
     }
 

@@ -227,6 +227,53 @@ final class EditorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(textView.textContainerInset.height, visible.height / 2 - 1)
     }
 
+    func testTypewriterScrollingCentersTheLastLineOfAShortDocument() throws {
+        controller.load(MarkdownDocument(text: "One.\n\nTwo.\n\nThree."))
+        controller.restyleAllNow()
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        textView.typewriterScrolling = true
+        let caret = try XCTUnwrap(textView.insertionPointMidY())
+        let visible = textView.visibleRect
+        XCTAssertLessThan(abs(caret - visible.midY), visible.height * 0.2,
+                          "The last line should come to the middle of the editor")
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let top = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertLessThan(abs(top - textView.visibleRect.midY), textView.visibleRect.height * 0.2,
+                          "The first line should come to the middle of the editor")
+    }
+
+    func testTurningTypewriterScrollingOffRestoresTheLayout() throws {
+        controller.load(MarkdownDocument(text: "One.\n\nTwo.\n\nThree."))
+        controller.restyleAllNow()
+        textView.typewriterScrolling = true
+        let tall = textView.frame.height
+        textView.typewriterScrolling = false
+        XCTAssertEqual(textView.textContainerInset.height, GenkoTextView.verticalInset, accuracy: 0.5)
+        XCTAssertLessThan(textView.frame.height, tall, "The view should shrink back without a click")
+        let caret = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertTrue(textView.visibleRect.insetBy(dx: 0, dy: -1).contains(CGPoint(x: textView.visibleRect.midX, y: caret)),
+                      "The insertion point should stay in view")
+    }
+
+    func testFocusModeOffRemovesTheDimming() throws {
+        controller.load(MarkdownDocument(text: "First sentence. Second one.\n\nNext paragraph here.\n"))
+        controller.setFocus(.sentence)
+        let layoutManager = try XCTUnwrap(textView.textLayoutManager)
+        XCTAssertTrue(dimmed(layoutManager), "Focus mode should dim the other sentences")
+        controller.setFocus(nil)
+        XCTAssertFalse(dimmed(layoutManager), "Turning focus mode off should remove all dimming")
+    }
+
+    private func dimmed(_ layoutManager: NSTextLayoutManager) -> Bool {
+        var found = false
+        layoutManager.enumerateRenderingAttributes(from: layoutManager.documentRange.location, reverse: false) { _, attributes, _ in
+            if attributes[.foregroundColor] != nil { found = true }
+            return !found
+        }
+        return found
+    }
+
     func testCountsUpdateAfterLoading() {
         controller.load(MarkdownDocument(text: "One two. Three!\n\nFour."))
         let updated = expectation(description: "counts")

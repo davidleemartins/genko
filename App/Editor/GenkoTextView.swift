@@ -11,7 +11,11 @@ final class GenkoTextView: NSTextView {
         didSet {
             guard typewriterScrolling != oldValue else { return }
             updateWritingColumn()
-            centerInsertionPoint()
+            if typewriterScrolling {
+                centerInsertionPoint()
+            } else {
+                scrollRangeToVisible(selectedRange())
+            }
         }
     }
 
@@ -96,6 +100,10 @@ final class GenkoTextView: NSTextView {
         }
         if abs(textContainerInset.width - inset) > 0.5 || abs(textContainerInset.height - vertical) > 0.5 {
             textContainerInset = NSSize(width: inset, height: vertical)
+            // TextKit 2 doesn't move the laid-out text or resize the view for a new
+            // inset until its next layout pass, which otherwise waits for a click.
+            textLayoutManager?.textViewportLayoutController.layoutViewport()
+            needsDisplay = true
         }
     }
 
@@ -108,6 +116,7 @@ final class GenkoTextView: NSTextView {
         // TextKit 2 sizes the view from estimates. Scrolling the insertion point into
         // view first lays out the text around it, so the view is tall enough to center it.
         scrollRangeToVisible(selectedRange())
+        textLayoutManager?.textViewportLayoutController.layoutViewport()
         guard let midY = insertionPointMidY() else { return }
         let clip = scrollView.contentView
         let y = TypewriterScroll.originY(
