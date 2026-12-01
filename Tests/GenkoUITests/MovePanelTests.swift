@@ -15,6 +15,8 @@ final class MovePanelTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("GenkoMoveTest-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let destination = folder.appendingPathComponent("Destination")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let copy = folder.appendingPathComponent("move-test.md")
         try FileManager.default.copyItem(at: fixture, to: copy)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -39,6 +41,19 @@ final class MovePanelTests: XCTestCase {
         let errorAlert = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Cannot display'")).firstMatch
         XCTAssertFalse(errorAlert.exists, "Move To… showed an error instead of its panel")
         XCTAssertTrue(appeared, "Move To… didn't show its panel")
-        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(panel.buttons["Move"].waitForExistence(timeout: 5), "The panel has no Move button")
+
+        // Go to the destination folder and move the document there.
+        panel.typeKey("g", modifierFlags: [.command, .shift])
+        panel.typeText(destination.path + "\n")
+        panel.buttons["Move"].click()
+
+        let moved = destination.appendingPathComponent("move-test.md")
+        let deadline = Date().addingTimeInterval(10)
+        while !FileManager.default.fileExists(atPath: moved.path), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path), "The document wasn't moved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "The original file is still there")
     }
 }
