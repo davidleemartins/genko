@@ -1,0 +1,146 @@
+import AppKit
+import GenkoCore
+
+/// The editor's text view: a TextKit 2 `NSTextView` with a centered writing
+/// column and Genko's Format commands.
+final class GenkoTextView: NSTextView {
+    var palette: EditorPalette = .standard
+
+    /// Vertical space above the first line and below the last.
+    static let verticalInset: CGFloat = 40
+
+    /// Builds a text view in a scroll view, set up for writing Markdown.
+    static func makeScrollable() -> (NSScrollView, GenkoTextView) {
+        let scrollView = NSScrollView()
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = true
+        scrollView.findBarPosition = .aboveContent
+
+        let textView = GenkoTextView(usingTextLayoutManager: true)
+        textView.autoresizingMask = [.width]
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        if let container = textView.textContainer {
+            container.widthTracksTextView = true
+            container.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+            container.lineFragmentPadding = 0
+        }
+        textView.configureForWriting()
+        scrollView.documentView = textView
+        return (scrollView, textView)
+    }
+
+    private func configureForWriting() {
+        isRichText = false
+        importsGraphics = false
+        allowsUndo = true
+        isEditable = true
+        isSelectable = true
+        drawsBackground = true
+        usesFindBar = true
+        isIncrementalSearchingEnabled = true
+        usesFontPanel = false
+        usesRuler = false
+        smartInsertDeleteEnabled = false
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+
+        let defaults = UserDefaults.standard
+        isContinuousSpellCheckingEnabled = defaults.bool(forKey: PreferenceKey.continuousSpellChecking)
+        isGrammarCheckingEnabled = defaults.bool(forKey: PreferenceKey.grammarChecking)
+
+        setAccessibilityLabel("Document text")
+        textContainerInset = NSSize(width: CGFloat(WritingColumn.minimumMargin), height: Self.verticalInset)
+    }
+
+    // MARK: Writing column
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateWritingColumn()
+    }
+
+    /// Centers a column about 72 characters wide.
+    func updateWritingColumn() {
+        let inset = CGFloat(WritingColumn.horizontalInset(
+            viewWidth: Double(bounds.width),
+            averageCharacterWidth: Double(palette.averageCharacterWidth)
+        ))
+        if abs(textContainerInset.width - inset) > 0.5 {
+            textContainerInset = NSSize(width: inset, height: Self.verticalInset)
+        }
+    }
+
+    // MARK: Spelling and grammar settings
+
+    override func toggleContinuousSpellChecking(_ sender: Any?) {
+        super.toggleContinuousSpellChecking(sender)
+        UserDefaults.standard.set(isContinuousSpellCheckingEnabled, forKey: PreferenceKey.continuousSpellChecking)
+    }
+
+    override func toggleGrammarChecking(_ sender: Any?) {
+        super.toggleGrammarChecking(sender)
+        UserDefaults.standard.set(isGrammarCheckingEnabled, forKey: PreferenceKey.grammarChecking)
+    }
+
+    // MARK: Format commands
+
+    @objc func formatBold(_ sender: Any?) { toggle(.bold, actionName: "Bold") }
+    @objc func formatItalic(_ sender: Any?) { toggle(.italic, actionName: "Italic") }
+    @objc func formatStrikethrough(_ sender: Any?) { toggle(.strikethrough, actionName: "Strikethrough") }
+    @objc func formatInlineCode(_ sender: Any?) { toggle(.code, actionName: "Inline Code") }
+
+    @objc func formatLink(_ sender: Any?) {
+        apply(MarkdownFormatting.link(in: currentText, selection: selectedRange()), actionName: "Link")
+    }
+
+    @objc func formatCodeBlock(_ sender: Any?) {
+        apply(MarkdownFormatting.codeBlock(in: currentText, selection: selectedRange()), actionName: "Code Block")
+    }
+
+    @objc func formatQuote(_ sender: Any?) { prefix(.quote, actionName: "Block Quote") }
+    @objc func formatBulletedList(_ sender: Any?) { prefix(.bulletedList, actionName: "Bulleted List") }
+    @objc func formatNumberedList(_ sender: Any?) { prefix(.numberedList, actionName: "Numbered List") }
+
+    @objc func formatHeading1(_ sender: Any?) { heading(1) }
+    @objc func formatHeading2(_ sender: Any?) { heading(2) }
+    @objc func formatHeading3(_ sender: Any?) { heading(3) }
+    @objc func formatHeading4(_ sender: Any?) { heading(4) }
+    @objc func formatHeading5(_ sender: Any?) { heading(5) }
+    @objc func formatHeading6(_ sender: Any?) { heading(6) }
+
+    private var currentText: NSString {
+        (textStorage?.string ?? "") as NSString
+    }
+
+    private func toggle(_ style: MarkdownFormatting.Inline, actionName: String) {
+        apply(MarkdownFormatting.toggleInline(style, in: currentText, selection: selectedRange()), actionName: actionName)
+    }
+
+    private func prefix(_ prefix: MarkdownFormatting.LinePrefix, actionName: String) {
+        apply(MarkdownFormatting.toggleLinePrefix(prefix, in: currentText, selection: selectedRange()), actionName: actionName)
+    }
+
+    private func heading(_ level: Int) {
+        prefix(.heading(level), actionName: "Heading \(level)")
+    }
+
+    /// Makes `edit` as one undoable change, the way typing would.
+    func apply(_ edit: TextEdit, actionName: String) {
+        guard isEditable, !hasMarkedText(), let storage = textStorage else { return }
+        guard shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        storage.replaceCharacters(in: edit.range, with: edit.replacement)
+        didChangeText()
+        setSelectedRange(edit.selection)
+        scrollRangeToVisible(edit.selection)
+        undoManager?.setActionName(actionName)
+    }
+}
