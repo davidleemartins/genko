@@ -227,6 +227,70 @@ final class EditorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(textView.textContainerInset.height, visible.height / 2 - 1)
     }
 
+    func testTypewriterScrollingCentersTheLastLineOfAShortDocument() throws {
+        controller.load(MarkdownDocument(text: "One.\n\nTwo.\n\nThree."))
+        controller.restyleAllNow()
+        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+        textView.typewriterScrolling = true
+        let caret = try XCTUnwrap(textView.insertionPointMidY())
+        let visible = textView.visibleRect
+        XCTAssertLessThan(abs(caret - visible.midY), visible.height * 0.2,
+                          "The last line should come to the middle of the editor")
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let top = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertLessThan(abs(top - textView.visibleRect.midY), textView.visibleRect.height * 0.2,
+                          "The first line should come to the middle of the editor")
+    }
+
+    func testTurningTypewriterScrollingOffRestoresTheLayout() throws {
+        controller.load(MarkdownDocument(text: "One.\n\nTwo.\n\nThree."))
+        controller.restyleAllNow()
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.typewriterScrolling = true
+        let centered = try XCTUnwrap(textView.insertionPointMidY())
+        textView.typewriterScrolling = false
+        XCTAssertEqual(textView.textContainerInset.height, GenkoTextView.verticalInset, accuracy: 0.5)
+        let first = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertLessThan(first, GenkoTextView.verticalInset + 40, "The first line should move back to the top without a click")
+        XCTAssertLessThan(first, centered, "The first line should move up when typewriter scrolling is off")
+        let caret = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertTrue(textView.visibleRect.insetBy(dx: 0, dy: -1).contains(CGPoint(x: textView.visibleRect.midX, y: caret)),
+                      "The insertion point should stay in view")
+    }
+
+    func testFocusModeOffRemovesTheDimming() throws {
+        controller.load(MarkdownDocument(text: "First sentence. Second one.\n\nNext paragraph here.\n"))
+        controller.restyleAllNow()
+        let next = (textView.string as NSString).range(of: "Next").location
+        textView.setSelectedRange(NSRange(location: next, length: 0))
+        controller.setFocus(.sentence)
+        XCTAssertEqual(color(at: 0), textView.palette.focusDimmed, "Focus mode should dim the other sentences")
+        XCTAssertNotEqual(color(at: next), textView.palette.focusDimmed,
+                          "The focused sentence should keep its own color")
+        controller.setFocus(nil)
+        let storage = try XCTUnwrap(textView.textStorage)
+        var dimmed = false
+        storage.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if (value as? NSColor) == textView.palette.focusDimmed { dimmed = true }
+        }
+        XCTAssertFalse(dimmed, "Turning focus mode off should remove all dimming")
+    }
+
+    func testRestylingKeepsFocusDimming() {
+        controller.load(MarkdownDocument(text: "One here. Two **bold** there.\n\nThree.\n"))
+        controller.restyleAllNow()
+        controller.setFocus(.paragraph)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        controller.restyleAllNow()
+        let three = (textView.string as NSString).range(of: "Three").location
+        XCTAssertEqual(color(at: three), textView.palette.focusDimmed, "Restyling shouldn't undo focus mode's dimming")
+    }
+
+    private func color(at location: Int) -> NSColor? {
+        textView.textStorage?.attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor
+    }
+
     func testCountsUpdateAfterLoading() {
         controller.load(MarkdownDocument(text: "One two. Three!\n\nFour."))
         let updated = expectation(description: "counts")

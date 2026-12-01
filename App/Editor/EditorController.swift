@@ -288,11 +288,17 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         isApplyingStyles = true
         storage.beginEditing()
         let length = storage.length
+        var styled: NSRange?
         for run in runs where NSMaxRange(run.range) <= length {
             storage.setAttributes(palette.attributes(for: run.style), range: run.range)
+            styled = styled.map { NSUnionRange($0, run.range) } ?? run.range
         }
         storage.endEditing()
         isApplyingStyles = false
+        // Restyling resets colors, so dim the restyled text again in focus mode.
+        if focusedRange != nil, let styled {
+            applyFocusColors(in: styled)
+        }
     }
 
     private func cancelPendingWork() {
@@ -313,30 +319,53 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
     }
 
     /// Dims everything but the sentence or paragraph around the insertion point.
-    /// The dimming is drawn on top of the text's own colors and isn't saved in it.
+    /// The dimmed color is set on the text itself, like the Markdown styling: TextKit 2
+    /// doesn't reliably redraw rendering attributes, and David saw text stay grey
+    /// after focus mode was turned off. Colors aren't saved in the document.
     func updateFocus() {
-        guard let textView,
-              let layoutManager = textView.textLayoutManager,
-              let content = layoutManager.textContentManager else { return }
-        layoutManager.removeRenderingAttribute(.foregroundColor, for: content.documentRange)
-        guard let focusUnit else {
-            focusedRange = nil
-            textView.needsDisplay = true
-            return
-        }
-        let text = textView.string as NSString
-        let focus = FocusRange.range(focusUnit, in: text, at: textView.selectedRange().location)
+        guard let textView, let storage = textView.textStorage else { return }
+        let previous = focusedRange
+        let text = storage.string as NSString
+        let focus = focusUnit.map { FocusRange.range($0, in: text, at: textView.selectedRange().location) }
         focusedRange = focus
-        let outside = [
-            NSRange(location: 0, length: focus.location),
-            NSRange(location: NSMaxRange(focus), length: text.length - NSMaxRange(focus)),
-        ]
-        for range in outside where range.length > 0 {
-            if let textRange = content.genkoTextRange(for: range) {
-                layoutManager.addRenderingAttribute(.foregroundColor, value: palette.focusDimmed, for: textRange)
+        guard focus != previous else { return }
+        if let previous, let focus {
+            applyFocusColors(in: FocusRange.span(covering: previous, focus, length: text.length))
+        } else {
+            applyFocusColors(in: NSRange(location: 0, length: text.length))
+        }
+    }
+
+    /// Sets each character's color in `range`: its style's own color inside the
+    /// focused range, or the dimmed color outside it while focus mode is on.
+    private func applyFocusColors(in range: NSRange) {
+        guard let storage = textView?.textStorage else { return }
+        let length = storage.length
+        let range = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        guard range.length > 0 else { return }
+
+        var runs: [(NSRange, NSColor)] = []
+        storage.enumerateAttribute(.genkoStyle, in: range) { value, run, _ in
+            let style = (value as? Int).map(TextStyle.init(packed:)) ?? .plain
+            let color = palette.attributes(for: style)[.foregroundColor] as? NSColor ?? palette.text
+            runs.append((run, color))
+        }
+
+        isApplyingStyles = true
+        storage.beginEditing()
+        for (run, color) in runs {
+            storage.addAttribute(.foregroundColor, value: color, range: run)
+            guard let focus = focusedRange else { continue }
+            let outside = [
+                NSIntersectionRange(run, NSRange(location: 0, length: focus.location)),
+                NSIntersectionRange(run, NSRange(location: NSMaxRange(focus), length: max(0, length - NSMaxRange(focus)))),
+            ]
+            for part in outside where part.length > 0 {
+                storage.addAttribute(.foregroundColor, value: palette.focusDimmed, range: part)
             }
         }
-        textView.needsDisplay = true
+        storage.endEditing()
+        isApplyingStyles = false
     }
 
     // MARK: Word count
