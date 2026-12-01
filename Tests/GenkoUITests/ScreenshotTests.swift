@@ -20,11 +20,26 @@ final class ScreenshotTests: XCTestCase {
     func testEditorDark() throws { try capture(theme: "dark") }
     func testEditorSepia() throws { try capture(theme: "sepia") }
 
-    private func capture(theme: String) throws {
+    func testPreviewSideBySideLight() throws { try capturePreview(theme: "light") }
+    func testPreviewSideBySideDark() throws { try capturePreview(theme: "dark") }
+
+    private func launch(theme: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = sampleFile
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-theme", theme, "-showWordCount", "YES"]
+        app.launchArguments += [
+            "-ApplePersistenceIgnoreState", "YES",
+            "-theme", theme,
+            "-showWordCount", "YES",
+            "-showPreview", "NO",
+            "-previewLayout", "sideBySide",
+            "-previewSplitFraction", "0.5",
+        ]
         app.launch()
+        return app
+    }
+
+    private func capture(theme: String) throws {
+        let app = launch(theme: theme)
         defer { app.terminate() }
 
         let window = app.windows.firstMatch
@@ -35,6 +50,34 @@ final class ScreenshotTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
 
         save(window.screenshot(), name: "editor-\(theme)")
+    }
+
+    /// Turns the preview on with its shortcut, side by side, and saves the window.
+    private func capturePreview(theme: String) throws {
+        let app = launch(theme: theme)
+        defer { app.terminate() }
+
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 20), "The sample document's window didn't open")
+        XCTAssertTrue(window.textViews.firstMatch.waitForExistence(timeout: 10), "The editor didn't appear")
+
+        window.typeKey("p", modifierFlags: [.command, .option])
+        let preview = window.webViews.firstMatch
+        if !preview.waitForExistence(timeout: 5) {
+            // Fall back to the menu if the shortcut didn't reach the window.
+            app.menuBars.menuBarItems["View"].click()
+            app.menuItems["Show Preview"].click()
+        }
+        XCTAssertTrue(preview.waitForExistence(timeout: 10), "The preview didn't appear")
+        XCTAssertTrue(window.textViews.firstMatch.exists, "The editor should stay beside the preview")
+        let heading = preview.staticTexts["A Quiet Place to Write"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 15), "The preview didn't show the document")
+        XCTAssertLessThan(window.textViews.firstMatch.frame.maxX, preview.frame.minX + 4,
+                          "The editor should be on the left and the preview on the right")
+        // Let math, the image and fonts finish.
+        Thread.sleep(forTimeInterval: 3)
+
+        save(window.screenshot(), name: "preview-side-by-side-\(theme)")
     }
 
     private func save(_ screenshot: XCUIScreenshot, name: String) {

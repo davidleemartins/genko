@@ -1,28 +1,129 @@
 import SwiftUI
 
-/// A document window: the editor and, below it, the word count.
+/// A document window: the editor, the preview when it's shown, and the word count.
 struct EditorView: View {
     let document: MarkdownDocument
+    let fileURL: URL?
 
     @StateObject private var controller = EditorController()
+    @StateObject private var preview = PreviewController()
+    @Environment(\.undoManager) private var undoManager
+
     @AppStorage(PreferenceKey.theme) private var themeName = AppTheme.system.rawValue
     @AppStorage(PreferenceKey.showWordCount) private var showWordCount = true
+    @AppStorage(PreferenceKey.previewLayout) private var layoutName = PreviewLayout.sideBySide.rawValue
+    /// Each window shows or hides its own preview. New windows start the way the last one was left.
+    @State private var showPreview = UserDefaults.standard.bool(forKey: PreferenceKey.showPreview)
 
     private var theme: AppTheme {
         AppTheme(rawValue: themeName) ?? .system
     }
 
+    private var layout: PreviewLayout {
+        PreviewLayout(rawValue: layoutName) ?? .sideBySide
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            MarkdownEditor(document: document, controller: controller, palette: theme.palette)
+            content
             if showWordCount {
                 StatusBar(wordCount: controller.wordCount)
             }
         }
         .background(Color(nsColor: theme.palette.background))
         .frame(minWidth: 480, minHeight: 360)
-        .onAppear { AppearanceSync.apply(theme) }
-        .onChange(of: themeName) { AppearanceSync.apply(theme) }
+        .focusedSceneValue(\.previewVisible, $showPreview)
+        .onAppear(perform: setUp)
+        .onDisappear { preview.closeWindow() }
+        .onChange(of: themeName) {
+            AppearanceSync.apply(theme)
+            controller.setPalette(theme.palette)
+            preview.setTheme(theme)
+        }
+        .onChange(of: ObjectIdentifier(document)) {
+            // Revert hands the window a fresh document.
+            controller.undoManager = undoManager
+            controller.load(document)
+        }
+        .onChange(of: fileURL) {
+            preview.setFolder(fileURL?.deletingLastPathComponent())
+            updatePreview()
+        }
+        .onChange(of: showPreview) {
+            UserDefaults.standard.set(showPreview, forKey: PreferenceKey.showPreview)
+            updatePreview()
+        }
+        .onChange(of: layoutName) { updatePreview() }
+    }
+
+    @ViewBuilder private var content: some View {
+        let editor = controller.makeEditorViewIfNeeded()
+        if showPreview && layout == .sideBySide {
+            SplitHost(left: editor, right: preview.webView)
+        } else if showPreview && layout == .previewOnly {
+            HostedView(view: preview.webView)
+        } else {
+            HostedView(view: editor)
+        }
+    }
+
+    private func setUp() {
+        AppearanceSync.apply(theme)
+        controller.undoManager = undoManager
+        controller.setPalette(theme.palette)
+        controller.onTextChange = { [weak preview] text in preview?.textDidChange(text) }
+        controller.onScroll = { [weak preview] offset, fraction in
+            preview?.editorDidScroll(offset: offset, fraction: fraction)
+        }
+        preview.onWindowClose = { showPreview = false }
+        preview.setTheme(theme)
+        preview.setFolder(fileURL?.deletingLastPathComponent())
+        controller.load(document)
+        updatePreview()
+        DispatchQueue.main.async {
+            if let textView = controller.textView {
+                textView.window?.makeFirstResponder(textView)
+            }
+        }
+    }
+
+    /// Shows or hides the preview to match the window's setting and the chosen layout.
+    private func updatePreview() {
+        preview.isActive = showPreview
+        if showPreview && layout == .separateWindow {
+            // Wait a turn so the editor is in its window.
+            DispatchQueue.main.async {
+                preview.showWindow(title: previewTitle, beside: controller.textView?.window)
+            }
+        } else {
+            preview.closeWindow()
+        }
+        if !(showPreview && layout == .previewOnly) {
+            DispatchQueue.main.async {
+                if let textView = controller.textView, let window = textView.window,
+                   !(window.firstResponder is NSTextView) {
+                    window.makeFirstResponder(textView)
+                }
+                controller.reportScroll()
+            }
+        }
+    }
+
+    private var previewTitle: String {
+        let name = fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        return "\(name) Preview"
+    }
+}
+
+/// Lets the View menu show and hide the preview of the focused window.
+struct PreviewVisibleKey: FocusedValueKey {
+    typealias Value = Binding<Bool>
+}
+
+extension FocusedValues {
+    var previewVisible: Binding<Bool>? {
+        get { self[PreviewVisibleKey.self] }
+        set { self[PreviewVisibleKey.self] = newValue }
     }
 }
 

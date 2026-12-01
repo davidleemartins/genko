@@ -22,6 +22,16 @@ words come first. You can write *emphasis*, **strong text**, ~~struck ideas~~ an
 > The first draft is just you telling yourself the story.
 > Everything after that is for the reader.
 
+### A Little Math
+
+The area of a circle is $A = \pi r^2$, and a sum can stand on its own line:
+
+$$
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+$$
+
+![A plain horizon, drawn for these tests](horizon.png)
+
 ### Some Code
 
 ```swift

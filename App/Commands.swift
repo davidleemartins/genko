@@ -48,13 +48,28 @@ struct FormatCommands: Commands {
     }
 }
 
-/// Theme and word count, at the top of the View menu.
+/// Preview, theme and word count, at the top of the View menu.
 struct GenkoViewCommands: Commands {
     @AppStorage(PreferenceKey.theme) private var themeName = AppTheme.system.rawValue
     @AppStorage(PreferenceKey.showWordCount) private var showWordCount = true
+    @AppStorage(PreferenceKey.previewLayout) private var layoutName = PreviewLayout.sideBySide.rawValue
+    @FocusedBinding(\.previewVisible) private var previewVisible
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
+            // ⌘P is Print, so the preview takes ⌥⌘P.
+            Toggle("Show Preview", isOn: Binding(
+                get: { previewVisible ?? false },
+                set: { previewVisible = $0 }
+            ))
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(previewVisible == nil)
+            Picker("Preview Layout", selection: $layoutName) {
+                ForEach(PreviewLayout.allCases) { layout in
+                    Text(layout.title).tag(layout.rawValue)
+                }
+            }
+            Divider()
             Picker("Theme", selection: $themeName) {
                 ForEach(AppTheme.allCases) { theme in
                     Text(theme.title).tag(theme.rawValue)

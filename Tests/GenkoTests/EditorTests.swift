@@ -68,6 +68,25 @@ final class EditorTests: XCTestCase {
         XCTAssertFalse(isItalic(font(at: 3)))
     }
 
+    func testTextTypedAfterBoldIsPlainBeforeRestyle() throws {
+        controller.load(MarkdownDocument(text: "Some **bold**\n"))
+        textView.setSelectedRange(NSRange(location: 13, length: 0))
+        textView.insertText(" more", replacementRange: textView.selectedRange())
+        // Before the pause in typing, the new words already look plain.
+        let typed = try XCTUnwrap(font(at: 15))
+        XCTAssertFalse(typed.fontDescriptor.symbolicTraits.contains(.bold))
+        let color = textView.textStorage?.attribute(.foregroundColor, at: 15, effectiveRange: nil) as? NSColor
+        XCTAssertEqual(color, controller.palette.text)
+    }
+
+    func testTextTypedAfterHeadingLineIsBodySize() throws {
+        controller.load(MarkdownDocument(text: "# Title"))
+        textView.setSelectedRange(NSRange(location: 7, length: 0))
+        textView.insertText("\nNext", replacementRange: textView.selectedRange())
+        let typed = try XCTUnwrap(font(at: 9))
+        XCTAssertEqual(typed.pointSize, controller.palette.bodyFont.pointSize, accuracy: 0.1)
+    }
+
     func testFormatBoldWrapsTheSelectionAndUndoes() throws {
         let undoManager = UndoManager()
         undoManager.groupsByEvent = false
