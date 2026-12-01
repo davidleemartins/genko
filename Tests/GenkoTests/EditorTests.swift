@@ -95,10 +95,14 @@ final class EditorTests: XCTestCase {
     }
 
     func testWritingColumnIsCentered() {
-        textView.setFrameSize(NSSize(width: 1400, height: 700))
+        // The text view tracks its scroll view's width, so size the window.
+        window.setContentSize(NSSize(width: 1400, height: 700))
+        scrollView.layoutSubtreeIfNeeded()
+        let width = textView.bounds.width
+        XCTAssertGreaterThan(width, 1300)
         let inset = textView.textContainerInset.width
         XCTAssertGreaterThan(inset, 200)
-        let column = 1400 - 2 * inset
+        let column = width - 2 * inset
         let characters = column / controller.palette.averageCharacterWidth
         XCTAssertEqual(characters, 72, accuracy: 2)
     }
