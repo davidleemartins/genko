@@ -1,4 +1,5 @@
 import AppKit
+import GenkoCore
 import PDFKit
 import XCTest
 @testable import Genko
