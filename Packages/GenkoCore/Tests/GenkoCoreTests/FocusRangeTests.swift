@@ -39,4 +39,11 @@ final class FocusRangeTests: XCTestCase {
         XCTAssertEqual(TypewriterScroll.originY(caretMidY: 2950, viewportHeight: 400, contentHeight: 3000), 2600)
         XCTAssertEqual(TypewriterScroll.originY(caretMidY: 50, viewportHeight: 400, contentHeight: 200), 0)
     }
+
+    func testSpanCoversBothRanges() {
+        XCTAssertEqual(FocusRange.span(covering: NSRange(location: 10, length: 5), NSRange(location: 2, length: 3), length: 100),
+                       NSRange(location: 2, length: 13))
+        XCTAssertEqual(FocusRange.span(covering: NSRange(location: 90, length: 20), NSRange(location: 95, length: 1), length: 100),
+                       NSRange(location: 90, length: 10))
+    }
 }

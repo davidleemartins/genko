@@ -75,6 +75,15 @@ public enum FocusRange {
 }
 
 /// Where to scroll so the insertion point stays near the middle of the editor.
+extension FocusRange {
+    /// The smallest range covering both `a` and `b`, kept within `length`.
+    public static func span(covering a: NSRange, _ b: NSRange, length: Int) -> NSRange {
+        let start = max(0, min(a.location, b.location))
+        let end = min(length, max(NSMaxRange(a), NSMaxRange(b)))
+        return NSRange(location: start, length: max(0, end - start))
+    }
+}
+
 public enum TypewriterScroll {
     /// The scroll position (the visible area's top) that puts `caretMidY` at the
     /// viewport's center, kept within the content.

@@ -90,7 +90,7 @@ jobs:
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$DERIVED_DATA" \
             -only-testing:GenkoUITests/ScreenshotTests \
-            -only-testing:GenkoUITests/MovePanelTests \
+            -only-testing:GenkoUITests/MovePanelTests -only-testing:GenkoUITests/FocusModeTests \
             -resultBundlePath "$GITHUB_WORKSPACE/build/UITests.xcresult" \
             CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
             2>&1 | tee "$LOGS/uitest.log" | format
