@@ -98,10 +98,12 @@ final class GenkoTextView: NSTextView {
 
     /// Scrolls so the insertion point sits in the middle of the editor.
     func centerInsertionPoint() {
-        guard typewriterScrolling,
-              let scrollView = enclosingScrollView,
-              let midY = insertionPointMidY() else { return }
+        guard typewriterScrolling, let scrollView = enclosingScrollView else { return }
         updateWritingColumn()
+        // TextKit 2 sizes the view from estimates. Scrolling the insertion point into
+        // view first lays out the text around it, so the view is tall enough to center it.
+        scrollRangeToVisible(selectedRange())
+        guard let midY = insertionPointMidY() else { return }
         let clip = scrollView.contentView
         let y = TypewriterScroll.originY(
             caretMidY: Double(midY),
