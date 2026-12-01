@@ -1,0 +1,152 @@
+/* Genko preview styles. Written for Genko; the colors match the editor themes. */
+
+:root {
+  --page: #ffffff;
+  --ink: #1f1f1f;
+  --soft: #6b6b70;
+  --rule: rgba(0, 0, 0, 0.12);
+  --link: #0b63ce;
+  --code-bg: rgba(0, 0, 0, 0.05);
+  --quote: #55555a;
+  --mark: rgba(0, 0, 0, 0.35);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --page: #1e1e1e;
+  --ink: #e6e6e6;
+  --soft: #9a9aa0;
+  --rule: rgba(255, 255, 255, 0.16);
+  --link: #6cb2ff;
+  --code-bg: rgba(255, 255, 255, 0.08);
+  --quote: #b4b4ba;
+  --mark: rgba(255, 255, 255, 0.4);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --page: #1e1e1e;
+    --ink: #e6e6e6;
+    --soft: #9a9aa0;
+    --rule: rgba(255, 255, 255, 0.16);
+    --link: #6cb2ff;
+    --code-bg: rgba(255, 255, 255, 0.08);
+    --quote: #b4b4ba;
+    --mark: rgba(255, 255, 255, 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="sepia"] {
+  --page: #f5eedc;
+  --ink: #4a3b2a;
+  --soft: #7d6a52;
+  --rule: rgba(74, 59, 42, 0.2);
+  --link: #964b1c;
+  --code-bg: rgba(74, 59, 42, 0.07);
+  --quote: #6b5a45;
+  --mark: rgba(74, 59, 42, 0.42);
+  color-scheme: light;
+}
+
+html {
+  background: var(--page);
+}
+
+body {
+  margin: 0;
+  padding: 40px 32px 80px;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+#content {
+  max-width: 42em;
+  margin: 0 auto;
+}
+
+#content > :first-child { margin-top: 0; }
+
+h1, h2, h3, h4, h5, h6 {
+  line-height: 1.25;
+  margin: 1.6em 0 0.5em;
+  font-weight: 700;
+}
+h1 { font-size: 1.8em; }
+h2 { font-size: 1.45em; }
+h3 { font-size: 1.22em; }
+h4 { font-size: 1.08em; }
+h5 { font-size: 1em; }
+h6 { font-size: 0.95em; color: var(--soft); }
+
+p, ul, ol, blockquote, pre, table { margin: 0 0 1em; }
+
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+img { max-width: 100%; height: auto; }
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 2em 0;
+}
+
+ul, ol { padding-left: 1.6em; }
+li + li { margin-top: 0.2em; }
+li > ul, li > ol { margin-bottom: 0; }
+
+li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
+input[type="checkbox"] { margin: 0 0.45em 0 0; vertical-align: -0.1em; }
+
+blockquote {
+  margin-left: 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 3px solid var(--rule);
+  color: var(--quote);
+}
+blockquote > :last-child { margin-bottom: 0; }
+
+code, pre {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.9em;
+}
+code {
+  background: var(--code-bg);
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+}
+pre {
+  background: var(--code-bg);
+  padding: 0.8em 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+  line-height: 1.45;
+}
+pre code { background: none; padding: 0; font-size: 1em; }
+
+table { border-collapse: collapse; display: block; overflow-x: auto; }
+th, td { border: 1px solid var(--rule); padding: 0.35em 0.75em; }
+th { font-weight: 600; text-align: left; }
+
+del { color: var(--soft); }
+
+.math-display {
+  display: block;
+  margin: 0.8em 0;
+  text-align: center;
+  overflow-x: auto;
+}
+
+.footnotes {
+  margin-top: 2.5em;
+  border-top: 1px solid var(--rule);
+  font-size: 0.9em;
+  color: var(--soft);
+}
+
+::selection { background: color-mix(in srgb, var(--link) 30%, transparent); }
