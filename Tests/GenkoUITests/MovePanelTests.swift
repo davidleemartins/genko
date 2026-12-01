@@ -43,7 +43,8 @@ final class MovePanelTests: XCTestCase {
         XCTAssertTrue(moveItem.waitForExistence(timeout: 5), "File menu has no Move To… item")
         moveItem.click()
 
-        let move = app.buttons["Move"].firstMatch
+        // In a window, not the Touch Bar, which has a Move button too.
+        let move = app.windows.buttons["Move"].firstMatch
         XCTAssertTrue(move.waitForExistence(timeout: 10), "Move To… didn't show a panel with a Move button")
         let errorAlert = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Cannot display' OR value CONTAINS 'ViewBridge'")).firstMatch
         XCTAssertFalse(errorAlert.exists, "Move To… showed an error instead of its panel")
