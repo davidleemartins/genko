@@ -246,11 +246,14 @@ final class EditorTests: XCTestCase {
     func testTurningTypewriterScrollingOffRestoresTheLayout() throws {
         controller.load(MarkdownDocument(text: "One.\n\nTwo.\n\nThree."))
         controller.restyleAllNow()
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
         textView.typewriterScrolling = true
-        let tall = textView.frame.height
+        let centered = try XCTUnwrap(textView.insertionPointMidY())
         textView.typewriterScrolling = false
         XCTAssertEqual(textView.textContainerInset.height, GenkoTextView.verticalInset, accuracy: 0.5)
-        XCTAssertLessThan(textView.frame.height, tall, "The view should shrink back without a click")
+        let first = try XCTUnwrap(textView.insertionPointMidY())
+        XCTAssertLessThan(first, GenkoTextView.verticalInset + 40, "The first line should move back to the top without a click")
+        XCTAssertLessThan(first, centered, "The first line should move up when typewriter scrolling is off")
         let caret = try XCTUnwrap(textView.insertionPointMidY())
         XCTAssertTrue(textView.visibleRect.insetBy(dx: 0, dy: -1).contains(CGPoint(x: textView.visibleRect.midX, y: caret)),
                       "The insertion point should stay in view")
