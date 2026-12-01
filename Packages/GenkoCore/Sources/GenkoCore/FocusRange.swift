@@ -55,7 +55,18 @@ public enum FocusRange {
                 stop.pointee = true
             }
         }
-        return found ?? last ?? paragraphRange
+        return trimmingTrailingWhitespace(found ?? last ?? paragraphRange, in: text)
+    }
+
+    /// The system's sentence ranges include the spaces and line break after them.
+    private static func trimmingTrailingWhitespace(_ range: NSRange, in text: NSString) -> NSRange {
+        var end = NSMaxRange(range)
+        while end > range.location,
+              let scalar = Unicode.Scalar(text.character(at: end - 1)),
+              CharacterSet.whitespacesAndNewlines.contains(scalar) {
+            end -= 1
+        }
+        return NSRange(location: range.location, length: end - range.location)
     }
 
     private static func isBlank(_ line: NSRange, in text: NSString) -> Bool {
