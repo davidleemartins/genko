@@ -531,9 +531,32 @@ enum SystemAlert {
     /// The alert's text and buttons, or nil when none is showing.
     static func text() -> String? {
         guard let pid = ownerPID else { return nil }
-        var parts: [String] = []
+        var parts: [String] = windowNames(of: pid)
         collect(AXUIElementCreateApplication(pid), into: &parts, depth: 0)
-        return parts.isEmpty ? "(an alert is showing, but its text can't be read)" : parts.joined(separator: " ")
+        if parts.isEmpty {
+            return "(an alert is showing, but its text can't be read; accessibility trusted: \(AXIsProcessTrusted()))"
+        }
+        return parts.joined(separator: " ")
+    }
+
+    /// Waits up to `timeout` for an alert, then closes it by quitting
+    /// UserNotificationCenter. Returns what the alert said, or nil if none came.
+    static func dismiss(waitingUpTo timeout: TimeInterval) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while ownerPID == nil, Date() < deadline { Thread.sleep(forTimeInterval: 0.25) }
+        guard let pid = ownerPID else { return nil }
+        let description = text() ?? ""
+        kill(pid, SIGTERM)
+        let gone = Date().addingTimeInterval(5)
+        while ownerPID != nil, Date() < gone { Thread.sleep(forTimeInterval: 0.25) }
+        return description
+    }
+
+    private static func windowNames(of pid: pid_t) -> [String] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        return list.filter { ($0[kCGWindowOwnerPID as String] as? Int) == Int(pid) }
+            .compactMap { $0[kCGWindowName as String] as? String }
+            .filter { !$0.isEmpty }
     }
 
     private static func collect(_ element: AXUIElement, into parts: inout [String], depth: Int) {

@@ -91,6 +91,9 @@ final class ExportMenuTests: XCTestCase {
             XCTAssertEqual(prefix, test.magic, "Export → \(test.title) didn't write a .\(test.ext) file")
             let alert = app.sheets.staticTexts.matching(NSPredicate(format: "value CONTAINS 'couldn' OR label CONTAINS 'couldn'")).firstMatch
             XCTAssertFalse(alert.exists, "Export → \(test.title) showed an error")
+            // Let the save panel finish closing before the next export opens one.
+            expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: export)
+            waitForExpectations(timeout: 10)
         }
         let html = try String(contentsOf: out.appendingPathComponent("export-test.html"), encoding: .utf8)
         XCTAssertTrue(html.contains("A Quiet Place to Write"), "The exported HTML has no text")
@@ -118,6 +121,11 @@ final class ExportMenuTests: XCTestCase {
         panel.click()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: panel)
         waitForExpectations(timeout: 10)
+        // The CI Mac has no printers, and cancelling its print panel leaves a
+        // system alert over the screen that would block the tests after this one.
+        if let alert = SystemAlert.dismiss(waitingUpTo: 3) {
+            print("warning: closed a system alert left after File → Print…: \(alert)")
+        }
     }
 
     func testCopyAsHTMLPutsHTMLOnTheClipboard() throws {
