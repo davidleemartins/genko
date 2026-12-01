@@ -10,6 +10,7 @@ final class MenuTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
+        SystemAlert.reportFirstSighting("before", name)
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("GenkoMenuTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         file = folder.appendingPathComponent("menu-test.md")
@@ -17,6 +18,7 @@ final class MenuTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
+        SystemAlert.reportFirstSighting("after", name)
         app?.terminate()
         try? FileManager.default.removeItem(at: folder)
     }
@@ -505,16 +507,53 @@ enum ScreenWindows {
 
 /// A system alert, such as a permission request, shown by UserNotificationCenter.
 enum SystemAlert {
+    /// The process that owns an on-screen UserNotificationCenter window, if any.
+    static var ownerPID: pid_t? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        for info in list where (info[kCGWindowOwnerName as String] as? String) == "UserNotificationCenter" {
+            if let pid = info[kCGWindowOwnerPID as String] as? Int { return pid_t(pid) }
+        }
+        return nil
+    }
+
+    private static var reported = false
+
+    /// Fails `test` the first time an alert is found on screen, with what it says,
+    /// so the log shows which test left it there.
+    static func reportFirstSighting(_ when: String, _ test: String) {
+        guard !reported, let text = text() else { return }
+        reported = true
+        XCTFail("A system alert was on screen \(when) \(test): \(text)")
+    }
+
     /// The alert's text and buttons, or nil when none is showing.
     static func text() -> String? {
-        let center = XCUIApplication(bundleIdentifier: "com.apple.UserNotificationCenter")
-        guard center.state != .notRunning, center.windows.count > 0 else { return nil }
-        let texts = center.staticTexts.allElementsBoundByIndex.prefix(10)
-            .map { ($0.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? $0.label }
-            .filter { !$0.isEmpty }
-        let buttons = center.buttons.allElementsBoundByIndex.prefix(5).map(\.title).filter { !$0.isEmpty }
-        let description = (texts + buttons.map { "[\($0)]" }).joined(separator: " ")
-        return description.isEmpty ? "(no readable text)" : description
+        guard let pid = ownerPID else { return nil }
+        var parts: [String] = []
+        collect(AXUIElementCreateApplication(pid), into: &parts, depth: 0)
+        return parts.isEmpty ? "(an alert is showing, but its text can't be read)" : parts.joined(separator: " ")
+    }
+
+    private static func collect(_ element: AXUIElement, into parts: inout [String], depth: Int) {
+        guard depth < 8, parts.count < 20 else { return }
+        let role = attribute(element, kAXRoleAttribute) ?? ""
+        let words = [attribute(element, kAXValueAttribute), attribute(element, kAXTitleAttribute), attribute(element, kAXDescriptionAttribute)]
+            .compactMap { $0 }.filter { !$0.isEmpty }
+        if let first = words.first, role == kAXStaticTextRole || role == kAXButtonRole || role == kAXWindowRole {
+            parts.append(role == kAXButtonRole ? "[\(first)]" : first)
+        }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &children) == .success,
+              let list = children as? [AXUIElement] else { return }
+        for child in list { collect(child, into: &parts, depth: depth + 1) }
+    }
+
+    private static func attribute(_ element: AXUIElement, _ name: String) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+        return value as? String
     }
 }
 
