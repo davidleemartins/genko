@@ -21,8 +21,8 @@ defaults:
 jobs:
   build:
     name: Build and test (macOS)
-    # The newest stable macOS runner, with its default Xcode.
-    runs-on: macos-26
+    # GitHub's Xcode 27 image runs on macOS 27, the macOS David uses.
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       contents: write        # create pre-releases for v* tags
