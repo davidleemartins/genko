@@ -54,7 +54,8 @@ struct EditorView: View {
         .background(Color(nsColor: theme.palette.background))
         .frame(minWidth: 480, minHeight: 360)
         .toolbar { FormatToolbar(showTableSheet: $showTableSheet) }
-        .toolbar(focusMode ? .hidden : .visible, for: .windowToolbar)
+        // .automatic, not .visible, so View → Hide Toolbar still works outside focus mode.
+        .toolbar(focusMode ? .hidden : .automatic, for: .windowToolbar)
         .sheet(isPresented: $showTableSheet) {
             TableSheet(isPresented: $showTableSheet) { rows, columns in
                 controller.textView?.insertTable(rows: rows, columns: columns)

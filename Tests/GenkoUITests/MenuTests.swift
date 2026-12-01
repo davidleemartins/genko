@@ -33,7 +33,10 @@ final class MenuTests: XCTestCase {
     private func launch(_ extra: [String] = []) -> XCUIElement {
         app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = file.path
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO"] + extra
+        // System-wide capitalization and correction would add their own undo steps.
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-NSQuitAlwaysKeepsWindows", "NO",
+                                "-NSAutomaticCapitalizationEnabled", "NO", "-NSAutomaticSpellingCorrectionEnabled", "NO",
+                                "-NSAutomaticPeriodSubstitutionEnabled", "NO"] + extra
         // Saved like the user's own settings, so the menus can change them.
         app.launchEnvironment["GENKO_TEST_DEFAULTS"] = [
             "theme=light", "showWordCount=YES", "showPreview=NO", "previewLayout=sideBySide",
@@ -117,6 +120,8 @@ final class MenuTests: XCTestCase {
             "Revert To", "Revert to Saved", "Browse All Versions…", "Enter Full Screen", "Exit Full Screen",
             "Minimize", "Minimize All", "Zoom", "Zoom All", "Bring All to Front", "Merge All Windows",
             "Settings…", "Print…", "Page Setup…", "Delete",
+            // The tab overview hides the window until it's closed; it's AppKit's own.
+            "Show All Tabs",
         ]
         var problems: [String] = []
         var tried = 0
@@ -420,12 +425,27 @@ final class MenuTests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         XCTAssertGreaterThan(window.frame.width, small.width, "Full screen didn't enlarge the window")
         assertNoError("Enter Full Screen")
-        // The menu bar hides in full screen until the pointer reaches the top.
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).hover()
-        Thread.sleep(forTimeInterval: 2)
-        choose("View", "toggleFullScreen:")
+        // The menu bar stays hidden in full screen on the test Mac, so this
+        // leaves full screen with the item's own shortcuts.
+        app.typeKey("f", modifierFlags: [.control, .command])
         Thread.sleep(forTimeInterval: 3)
+        if window.frame.width > small.width + 2 {
+            app.typeKey("f", modifierFlags: .function)
+            Thread.sleep(forTimeInterval: 3)
+        }
         XCTAssertEqual(window.frame.width, small.width, accuracy: 2, "Leaving full screen didn't restore the window")
+    }
+
+    // MARK: Help
+
+    func testHelpShowsTheCheatSheet() throws {
+        launch()
+        choose("Help", "Markdown Cheat Sheet")
+        let sheet = app.windows["Markdown Cheat Sheet"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Help → Markdown Cheat Sheet opened no window")
+        let bold = sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "**bold**")).firstMatch
+        XCTAssertTrue(bold.exists, "The cheat sheet doesn't list bold")
+        assertNoError("Help → Markdown Cheat Sheet")
     }
 
     func testToolbarHidesAndShows() throws {

@@ -22,6 +22,7 @@ struct GenkoApp: App {
             FormatCommands()
             GenkoViewCommands()
             ToolbarCommands()
+            GenkoHelpCommands()
         }
     }
 }
