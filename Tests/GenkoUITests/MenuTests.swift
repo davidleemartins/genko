@@ -59,8 +59,9 @@ final class MenuTests: XCTestCase {
         var container = menu(path[0])
         container.click()
         for (index, title) in path.dropFirst().enumerated() {
-            let item = container.menuItems[title].firstMatch
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → "))", file: file, line: line)
+            // A title, or for AppKit's own items their action, such as "undo:".
+            let item = container.menuItems.matching(NSPredicate(format: "title == %@ OR identifier == %@", title, title)).firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "No menu item \(path.prefix(index + 2).joined(separator: " → ")). \(path[0]) has: \(titles(in: path[0]))", file: file, line: line)
             if index == path.count - 2 {
                 XCTAssertTrue(item.isEnabled, "\(path.joined(separator: " → ")) is disabled", file: file, line: line)
                 item.click()
@@ -69,6 +70,11 @@ final class MenuTests: XCTestCase {
                 container = item
             }
         }
+    }
+
+    private func titles(in menuName: String) -> String {
+        let items = menu(menuName).menus.firstMatch.children(matching: .menuItem).allElementsBoundByIndex
+        return items.map { "\($0.title) [\($0.identifier)]" }.joined(separator: ", ")
     }
 
     /// Text in a sheet, dialog or alert that reads like an error. The editor's own
@@ -123,7 +129,8 @@ final class MenuTests: XCTestCase {
             for title in titles where !skipped.contains(title) {
                 bar.click()
                 let item = bar.menus.firstMatch.children(matching: .menuItem)[title]
-                guard item.exists, item.isEnabled else { app.typeKey(.escape, modifierFlags: []); continue }
+                // Hidden alternates, such as Save As… behind the Option key, aren't hittable.
+                guard item.exists, item.isEnabled, item.isHittable else { app.typeKey(.escape, modifierFlags: []); continue }
                 // Items with a submenu are opened, not run.
                 if item.menus.firstMatch.exists || item.children(matching: .menu).count > 0 {
                     item.hover()
@@ -227,9 +234,9 @@ final class MenuTests: XCTestCase {
         launch()
         replaceText(with: "one")
         editor.typeText(" two")
-        choose("Edit", "Undo Typing")
+        choose("Edit", "undo:")
         XCTAssertFalse(editorText.hasSuffix("two"), "Edit → Undo didn't undo typing")
-        choose("Edit", "Redo Typing")
+        choose("Edit", "redo:")
         XCTAssertTrue(editorText.hasSuffix("two"), "Edit → Redo didn't redo typing")
 
         replaceText(with: "copy me")
@@ -405,11 +412,11 @@ final class MenuTests: XCTestCase {
     func testFullScreenEntersAndExits() throws {
         launch()
         let small = window.frame
-        window.typeKey("f", modifierFlags: [.command, .control])
+        choose("View", "toggleFullScreen:")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertGreaterThan(window.frame.width, small.width, "Full screen didn't enlarge the window")
         assertNoError("Enter Full Screen")
-        window.typeKey("f", modifierFlags: [.command, .control])
+        choose("View", "toggleFullScreen:")
         Thread.sleep(forTimeInterval: 3)
         XCTAssertEqual(window.frame.width, small.width, accuracy: 2, "Leaving full screen didn't restore the window")
     }
@@ -418,11 +425,11 @@ final class MenuTests: XCTestCase {
         launch()
         let bold = window.toolbars.buttons.firstMatch
         XCTAssertTrue(bold.waitForExistence(timeout: 5), "The format toolbar isn't showing")
-        choose("View", "Hide Toolbar")
+        choose("View", "toggleToolbarShown:")
         XCTAssertFalse(bold.waitForExistence(timeout: 2), "View → Hide Toolbar didn't hide it")
-        choose("View", "Show Toolbar")
+        choose("View", "toggleToolbarShown:")
         XCTAssertTrue(bold.waitForExistence(timeout: 5), "View → Show Toolbar didn't bring it back")
-        choose("View", "Customize Toolbar…")
+        choose("View", "runToolbarCustomizationPalette:")
         XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 5), "Customize Toolbar… showed no sheet")
         window.sheets.firstMatch.buttons["Done"].clickIfExists()
     }
