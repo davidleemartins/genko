@@ -138,6 +138,22 @@ final class GenkoTextView: NSTextView {
         return caret.midY + textContainerOrigin.y
     }
 
+    // MARK: Move To
+
+    /// Replaces the system Move To panel, which fails to open on some
+    /// macOS versions (ViewBridge error 14), with a folder chooser.
+    @objc(moveDocument:) func moveDocumentToFolder(_ sender: Any?) {
+        guard let document = window?.windowController?.document as? NSDocument else { return }
+        DocumentMover.chooseFolder(for: document, window: window, sender: sender)
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(moveDocumentToFolder(_:)) {
+            return window?.windowController?.document is NSDocument
+        }
+        return super.validateUserInterfaceItem(item)
+    }
+
     // MARK: Spelling and grammar settings
 
     override func toggleContinuousSpellChecking(_ sender: Any?) {
