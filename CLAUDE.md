@@ -16,6 +16,8 @@ Genko is a distraction-free Markdown editor for macOS, written in Swift. The pro
 
 - Genko is MIT. Only add dependencies with permissive licenses (MIT, BSD, Apache 2.0, ISC,
   zlib). No GPL or LGPL, and no pandoc.
+- Fonts may also use the SIL Open Font License 1.1 (OFL-1.1). Bundle them unmodified, with the
+  license text beside them. This exception is for fonts only, not code.
 - Record every bundled third-party component in `ACKNOWLEDGMENTS.md` with its license text.
 
 ## Environment and building

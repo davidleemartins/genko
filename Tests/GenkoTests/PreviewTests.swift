@@ -59,7 +59,7 @@ final class PreviewTests: XCTestCase {
 
     func testResourcesAreInTheBundle() throws {
         let resources = try XCTUnwrap(Bundle.main.resourceURL)
-        for path in ["Preview/preview.html", "Preview/preview.css", "Preview/preview.js", "KaTeX/katex.min.js", "KaTeX/katex.min.css"] {
+        for path in ["Preview/preview.html", "Preview/preview.css", "Preview/preview.js", "KaTeX/katex.min.js", "KaTeX/katex.min.css", "KaTeX/fonts/KaTeX_Main-Regular.woff2", "KaTeX/fonts/OFL.txt"] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: resources.appendingPathComponent(path).path), "\(path) is missing")
         }
     }
@@ -84,6 +84,7 @@ final class PreviewTests: XCTestCase {
         show("Inline $x^2$ here.\n\n$$\n\\frac{a}{b}\n$$\n")
         waitFor("document.querySelectorAll('#content .katex').length === 2", "KaTeX didn't render both formulas")
         waitFor("document.querySelector('#content .katex-display') !== null", "Display math isn't shown as a block")
+        waitFor("Array.from(document.fonts).some(function (f) { return f.family.indexOf('KaTeX_Main') >= 0 && f.status === 'loaded' })", "KaTeX's fonts didn't load")
     }
 
     func testLoadsImagesFromTheDocumentFolder() throws {
