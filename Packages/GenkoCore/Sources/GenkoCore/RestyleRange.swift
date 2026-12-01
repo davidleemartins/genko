@@ -99,6 +99,30 @@ public enum RestyleRange {
         let first = text.character(at: line.location)
         return first == 0x20 || first == 0x09
     }
+
+    /// Folds a new edit into a range that is already waiting to be re-styled.
+    ///
+    /// - Parameters:
+    ///   - pending: the waiting range, in offsets from before this edit.
+    ///   - edited: the edited range, in offsets after the edit.
+    ///   - delta: how much the edit changed the text's length.
+    ///   - textLength: the text's length after the edit.
+    /// - Returns: a range in offsets after the edit that covers both.
+    public static func merge(_ pending: NSRange?, withEdit edited: NSRange, changeInLength delta: Int, textLength: Int) -> NSRange {
+        let edit = clamp(edited, to: textLength)
+        guard let pending else { return edit }
+        // The edit replaced old[edited.location ..< oldEditEnd].
+        let oldEditEnd = NSMaxRange(edited) - delta
+        func map(_ offset: Int) -> Int {
+            if offset >= oldEditEnd { return offset + delta }
+            if offset > edited.location { return NSMaxRange(edited) }
+            return offset
+        }
+        let start = map(pending.location)
+        let end = max(start, map(NSMaxRange(pending)))
+        let mapped = clamp(NSRange(location: start, length: end - start), to: textLength)
+        return NSUnionRange(mapped, edit)
+    }
 }
 
 /// Finds fenced code blocks (``` or ~~~) with a fast line scan.

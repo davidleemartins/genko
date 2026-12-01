@@ -90,4 +90,41 @@ final class RestyleRangeTests: XCTestCase {
         let range = RestyleRange.range(forEdit: text.range(of: "two"), in: text, oldFences: [], newFences: [])
         XCTAssertEqual(text.substring(with: range), "two\n\n")
     }
+
+    // MARK: Merging edits
+
+    func testMergeWithNothingPendingIsTheEdit() {
+        let merged = RestyleRange.merge(nil, withEdit: NSRange(location: 5, length: 1), changeInLength: 1, textLength: 20)
+        XCTAssertEqual(merged, NSRange(location: 5, length: 1))
+    }
+
+    func testMergeShiftsPendingRangeAfterTheEdit() {
+        // Pending 10..<12, then one character typed at 2.
+        let merged = RestyleRange.merge(NSRange(location: 10, length: 2), withEdit: NSRange(location: 2, length: 1), changeInLength: 1, textLength: 30)
+        XCTAssertEqual(merged, NSRange(location: 2, length: 11))
+    }
+
+    func testMergeKeepsPendingRangeBeforeTheEdit() {
+        let merged = RestyleRange.merge(NSRange(location: 1, length: 2), withEdit: NSRange(location: 8, length: 0), changeInLength: -3, textLength: 30)
+        XCTAssertEqual(merged, NSRange(location: 1, length: 7))
+    }
+
+    func testMergeGrowsWithTyping() {
+        var pending: NSRange? = nil
+        for offset in 4..<9 {
+            pending = RestyleRange.merge(pending, withEdit: NSRange(location: offset, length: 1), changeInLength: 1, textLength: 20 + offset)
+        }
+        XCTAssertEqual(pending, NSRange(location: 4, length: 5))
+    }
+
+    func testMergeShrinksWhenPendingTextIsDeleted() {
+        // Pending 4..<10, then 2..<12 deleted.
+        let merged = RestyleRange.merge(NSRange(location: 4, length: 6), withEdit: NSRange(location: 2, length: 0), changeInLength: -10, textLength: 10)
+        XCTAssertEqual(merged, NSRange(location: 2, length: 0))
+    }
+
+    func testMergeClampsToTextLength() {
+        let merged = RestyleRange.merge(NSRange(location: 8, length: 4), withEdit: NSRange(location: 0, length: 0), changeInLength: -6, textLength: 5)
+        XCTAssertEqual(merged, NSRange(location: 0, length: 5))
+    }
 }
