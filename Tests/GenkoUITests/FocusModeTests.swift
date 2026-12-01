@@ -16,14 +16,9 @@ final class FocusModeTests: XCTestCase {
             .appendingPathComponent("TestFixtures/sample.md")
         let app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = sample.path
-        app.launchArguments += [
-            "-ApplePersistenceIgnoreState", "YES",
-            "-theme", "light",
-            "-showPreview", "NO",
-            "-focusMode", "YES",
-            "-focusUnit", "sentence",
-            "-typewriterScrolling", "NO",
-        ]
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
+        app.launchEnvironment["GENKO_TEST_DEFAULTS"] =
+            "theme=light;showPreview=NO;focusMode=YES;focusUnit=sentence;typewriterScrolling=NO"
         app.launch()
         defer { app.terminate() }
 
@@ -52,13 +47,9 @@ final class FocusModeTests: XCTestCase {
             .appendingPathComponent("TestFixtures/sample.md")
         let app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = sample.path
-        app.launchArguments += [
-            "-ApplePersistenceIgnoreState", "YES",
-            "-showPreview", "YES",
-            "-previewLayout", "sideBySide",
-            "-focusMode", "NO",
-            "-typewriterScrolling", "NO",
-        ]
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
+        app.launchEnvironment["GENKO_TEST_DEFAULTS"] =
+            "showPreview=YES;previewLayout=sideBySide;focusMode=NO;typewriterScrolling=NO"
         app.launch()
         defer { app.terminate() }
 
