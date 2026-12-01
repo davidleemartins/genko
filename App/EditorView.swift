@@ -8,6 +8,7 @@ struct EditorView: View {
 
     @StateObject private var controller = EditorController()
     @StateObject private var preview = PreviewController()
+    @StateObject private var exporter = DocumentExporter()
     @Environment(\.undoManager) private var undoManager
 
     @AppStorage(PreferenceKey.theme) private var themeName = AppTheme.system.rawValue
@@ -63,6 +64,7 @@ struct EditorView: View {
         }
         .focusedSceneValue(\.previewVisible, previewToggle)
         .focusedSceneValue(\.tableSheetVisible, $showTableSheet)
+        .focusedSceneValue(\.documentExporter, exporter)
         .onChange(of: focusMode) {
             applyFocusMode()
             updatePreview()
@@ -84,6 +86,7 @@ struct EditorView: View {
             controller.load(document)
         }
         .onChange(of: fileURL) {
+            exporter.fileURL = fileURL
             preview.setFolder(fileURL?.deletingLastPathComponent())
             updatePreview()
         }
@@ -114,6 +117,16 @@ struct EditorView: View {
             preview?.editorDidScroll(offset: offset, fraction: fraction)
         }
         preview.onWindowClose = { showPreview = false }
+        exporter.text = { [weak controller] in controller?.textView?.string ?? controller?.document?.text ?? "" }
+        exporter.selectedText = { [weak controller] in
+            guard let textView = controller?.textView else { return nil }
+            let range = textView.selectedRange()
+            guard range.length > 0 else { return nil }
+            return (textView.string as NSString).substring(with: range)
+        }
+        // In Preview Only, the editor is out of the window and the preview is in it.
+        exporter.window = { [weak controller, weak preview] in controller?.textView?.window ?? preview?.webView.window }
+        exporter.fileURL = fileURL
         preview.setTheme(theme)
         preview.setFolder(fileURL?.deletingLastPathComponent())
         controller.load(document)

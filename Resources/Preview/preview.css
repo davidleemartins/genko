@@ -150,3 +150,16 @@ del { color: var(--soft); }
 }
 
 ::selection { background: color-mix(in srgb, var(--link) 30%, transparent); }
+
+/* Printing and PDF export: the page margins come from the print settings,
+   and blocks that read badly when cut stay on one page. */
+@media print {
+  html, body { background: none; }
+  body { padding: 0; font-size: 11pt; }
+  #content { max-width: none; }
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+  pre, blockquote, table, img, figure, .math-display { break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow: visible; }
+  table { display: table; overflow: visible; }
+  a { color: inherit; text-decoration: underline; }
+}
