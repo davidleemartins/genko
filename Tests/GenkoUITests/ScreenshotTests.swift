@@ -23,7 +23,10 @@ final class ScreenshotTests: XCTestCase {
     func testPreviewSideBySideLight() throws { try capturePreview(theme: "light") }
     func testPreviewSideBySideDark() throws { try capturePreview(theme: "dark") }
 
-    private func launch(theme: String) -> XCUIApplication {
+    func testFocusModeLight() throws { try capture(theme: "light", name: "focus-sentence-light", extra: ["-focusMode", "YES", "-focusUnit", "sentence"]) }
+    func testFocusModeParagraphDark() throws { try capture(theme: "dark", name: "focus-paragraph-dark", extra: ["-focusMode", "YES", "-focusUnit", "paragraph"]) }
+
+    private func launch(theme: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["GENKO_OPEN_FILE"] = sampleFile
         app.launchArguments += [
@@ -33,13 +36,15 @@ final class ScreenshotTests: XCTestCase {
             "-showPreview", "NO",
             "-previewLayout", "sideBySide",
             "-previewSplitFraction", "0.5",
-        ]
+            "-focusMode", "NO",
+            "-typewriterScrolling", "NO",
+        ] + extra
         app.launch()
         return app
     }
 
-    private func capture(theme: String) throws {
-        let app = launch(theme: theme)
+    private func capture(theme: String, name: String? = nil, extra: [String] = []) throws {
+        let app = launch(theme: theme, extra: extra)
         defer { app.terminate() }
 
         let window = app.windows.firstMatch
@@ -49,7 +54,7 @@ final class ScreenshotTests: XCTestCase {
         // Give styling and the word count a moment to settle.
         Thread.sleep(forTimeInterval: 2)
 
-        save(window.screenshot(), name: "editor-\(theme)")
+        save(window.screenshot(), name: name ?? "editor-\(theme)")
     }
 
     /// Turns the preview on with its shortcut, side by side, and saves the window.

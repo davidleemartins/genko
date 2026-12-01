@@ -91,6 +91,9 @@ final class EditorPalette {
         insertionPoint: NSColor(srgbRed: 0.588, green: 0.294, blue: 0.110, alpha: 1)
     )
 
+    /// Text outside the focused sentence or paragraph in focus mode.
+    var focusDimmed: NSColor { text.withAlphaComponent(0.3) }
+
     // MARK: Fonts
 
     var bodyFont: NSFont { font(for: .plain) }

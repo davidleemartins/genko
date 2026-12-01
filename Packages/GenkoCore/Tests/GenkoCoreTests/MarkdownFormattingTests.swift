@@ -148,3 +148,27 @@ final class MarkdownFormattingTests: XCTestCase {
         XCTAssertEqual(edit.selection, NSRange(location: 4, length: 0))
     }
 }
+
+final class TableInsertionTests: XCTestCase {
+    private func applied(_ edit: TextEdit, to text: String) -> String {
+        (text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+    }
+
+    func testTableInEmptyDocument() {
+        let edit = MarkdownFormatting.table(rows: 2, columns: 2, in: "", selection: NSRange(location: 0, length: 0))
+        let result = applied(edit, to: "")
+        XCTAssertEqual(result, "| Column 1 | Column 2 |\n| --- | --- |\n|   |   |\n|   |   |\n")
+        XCTAssertEqual((result as NSString).substring(with: edit.selection), "Column 1")
+    }
+
+    func testTableIsSeparatedByBlankLines() {
+        let text = "Before\nAfter"
+        let edit = MarkdownFormatting.table(rows: 1, columns: 1, in: text as NSString, selection: NSRange(location: 6, length: 0))
+        XCTAssertEqual(applied(edit, to: text), "Before\n\n| Column 1 |\n| --- |\n|   |\n\nAfter")
+    }
+
+    func testTableSizeIsClamped() {
+        let edit = MarkdownFormatting.table(rows: 0, columns: 0, in: "", selection: NSRange(location: 0, length: 0))
+        XCTAssertEqual(applied(edit, to: ""), "| Column 1 |\n| --- |\n|   |\n")
+    }
+}
