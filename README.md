@@ -18,6 +18,20 @@ Built largely with Claude (Anthropic's AI) under the author's direction.
 
 There are no builds yet. Once alpha builds are published under Releases, note that they aren't signed: the first time you open Genko, macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
+## Building from source
+
+Genko's Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen), so it isn't checked in.
+
+```sh
+brew install xcodegen
+xcodegen generate
+open Genko.xcodeproj
+```
+
+The app's pure logic lives in the `GenkoCore` Swift package. Run its tests with `swift test` in `Packages/GenkoCore`.
+
+Every push is built and tested on a macOS runner in GitHub Actions. Each run uploads the built app as an artifact.
+
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Third-party components and their licenses are listed in [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).
