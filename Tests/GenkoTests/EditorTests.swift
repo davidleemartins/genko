@@ -34,6 +34,11 @@ final class EditorTests: XCTestCase {
         font?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
     }
 
+    func testMathResultsAreOff() throws {
+        guard #available(macOS 15.0, *) else { throw XCTSkip("Math Results needs macOS 15") }
+        XCTAssertEqual(textView.mathExpressionCompletionType, .no)
+    }
+
     func testUsesTextKit2() {
         XCTAssertNotNil(textView.textLayoutManager)
     }

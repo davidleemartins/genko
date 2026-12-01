@@ -52,6 +52,11 @@ final class GenkoTextView: NSTextView {
         isAutomaticLinkDetectionEnabled = false
         isAutomaticDataDetectionEnabled = false
         isAutomaticTextReplacementEnabled = false
+        if #available(macOS 15.0, *) {
+            // macOS solves expressions ending in "=" as you type (Math Results), which rewrites
+            // Markdown math such as `$$ 4*4= $$` into dollar amounts.
+            mathExpressionCompletionType = .no
+        }
 
         let defaults = UserDefaults.standard
         isContinuousSpellCheckingEnabled = defaults.bool(forKey: PreferenceKey.continuousSpellChecking)
