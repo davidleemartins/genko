@@ -108,12 +108,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/$ZIP_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --prerelease \
-            --title "Genko $GITHUB_REF_NAME" \
-            --notes-file .github/release-notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # The release was made on github.com, which also made the tag.
+            # Attach the app to it and make sure it's marked as a pre-release.
+            gh release upload "$GITHUB_REF_NAME" "dist/$ZIP_NAME" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease
+          else
+            gh release create "$GITHUB_REF_NAME" "dist/$ZIP_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --prerelease \
+              --title "Genko $GITHUB_REF_NAME" \
+              --notes-file .github/release-notes.md
+          fi
 
       - name: Upload test results
         if: always()
