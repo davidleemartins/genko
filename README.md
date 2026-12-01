@@ -8,6 +8,12 @@ A distraction-free Markdown editor for macOS, built natively in Swift. Write in 
 
 **Status:** alpha · **Requires:** macOS 14 or later (planned) · **License:** MIT
 
+## About
+
+Inspired by GNOME's [Apostrophe](https://apps.gnome.org/Apostrophe/). Genko is an independent app and shares no code with it.
+
+Built largely with Claude (Anthropic's AI) under the author's direction.
+
 ## Installing
 
 There are no builds yet. Once alpha builds are published under Releases, note that they aren't signed: the first time you open Genko, macOS will block it. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
