@@ -205,11 +205,11 @@ struct SpanCollector {
         case let heading as Heading:
             styleHeading(heading, range: range)
         case is Emphasis:
-            styleDelimited(range: range, traits: .emphasis, markers: [0x2A, 0x5F], maxDelimiter: 1)
+            styleDelimited(range: range, traits: .emphasis, markers: [0x2A, 0x5F])
         case is Strong:
-            styleDelimited(range: range, traits: .strong, markers: [0x2A, 0x5F], maxDelimiter: 2)
+            styleDelimited(range: range, traits: .strong, markers: [0x2A, 0x5F])
         case is Strikethrough:
-            styleDelimited(range: range, traits: .strikethrough, markers: [0x7E], maxDelimiter: 2)
+            styleDelimited(range: range, traits: .strikethrough, markers: [0x7E])
         case is InlineCode:
             styleInlineCode(range: range)
         case let link as Link:
@@ -240,10 +240,15 @@ struct SpanCollector {
     // MARK: Element styles
 
     private mutating func styleHeading(_ heading: Heading, range: NSRange) {
-        add(range, [], heading: min(max(heading.level, 1), 6))
-        let lines = lineRanges(in: range)
-        guard let first = lines.first else { return }
-        let firstEnd = first.location + first.length
+        let level = min(max(heading.level, 1), 6)
+        // cmark's heading range can stop before a closing "#" sequence, so work
+        // from the whole lines the heading sits on.
+        let lines = lineRanges(in: source.lineRange(for: range))
+        guard let first = lines.first, let last = lines.last else { return }
+        let fullRange = NSRange(location: first.location, length: NSMaxRange(last) - first.location)
+        add(NSUnionRange(range, fullRange), [], heading: level)
+
+        let firstEnd = NSMaxRange(first)
         let start = skipSpaces(from: first.location, limit: firstEnd, max: 3)
         let hashes = runLength(of: 0x23, from: start, limit: firstEnd)
         if hashes > 0 && lines.count == 1 {
@@ -262,18 +267,21 @@ struct SpanCollector {
                     add(NSRange(location: closingStart, length: firstEnd - closingStart), .syntaxMark)
                 }
             }
-        } else if lines.count > 1, let underline = lines.last {
+        } else if lines.count > 1 {
             // Setext heading: the === or --- line.
-            add(underline, .syntaxMark)
+            add(last, .syntaxMark)
         }
     }
 
-    private mutating func styleDelimited(range: NSRange, traits: MarkdownTraits, markers: Set<unichar>, maxDelimiter: Int) {
+    private mutating func styleDelimited(range: NSRange, traits: MarkdownTraits, markers: Set<unichar>) {
         add(range, traits)
         guard let first = character(at: range.location), markers.contains(first) else { return }
         let end = range.location + range.length
-        let opening = min(runLength(of: first, from: range.location, limit: end), maxDelimiter)
-        let closing = min(runLength(of: first, endingAt: end, limit: range.location + opening), maxDelimiter)
+        // Mark the whole run of delimiters, so nested emphasis such as ***both***
+        // is dimmed however cmark splits the run between the nodes.
+        let opening = runLength(of: first, from: range.location, limit: end)
+        guard opening < range.length else { return }
+        let closing = runLength(of: first, endingAt: end, limit: range.location + opening)
         add(NSRange(location: range.location, length: opening), .syntaxMark)
         add(NSRange(location: end - closing, length: closing), .syntaxMark)
     }
