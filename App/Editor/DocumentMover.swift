@@ -15,7 +15,7 @@ enum DocumentMover {
     static func replaceMoveTo(in documentClass: AnyClass = NSDocument.self) {
         let key = ObjectIdentifier(documentClass)
         guard !replacedClasses.contains(key),
-              let method = class_getInstanceMethod(documentClass, #selector(NSDocument.moveDocument(_:)))
+              let method = class_getInstanceMethod(documentClass, NSSelectorFromString("moveDocument:"))
         else { return }
         let block: @convention(block) (NSDocument, Any?) -> Void = { document, sender in
             chooseFolder(for: document, sender: sender)
