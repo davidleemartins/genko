@@ -15,7 +15,13 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
     /// Ranges longer than this (in UTF-16 units) are styled in the background.
     static let synchronousLimit = 20_000
 
-    @Published private(set) var wordCount = 0
+    @Published private(set) var counts = TextCounts.zero
+    var wordCount: Int { counts.words }
+
+    /// What focus mode keeps undimmed, or nil when focus mode is off.
+    private(set) var focusUnit: FocusUnit?
+    /// The undimmed range in focus mode, as last applied.
+    private(set) var focusedRange: NSRange?
 
     private(set) weak var textView: GenkoTextView?
     /// The editor's scroll view, made once and kept, so switching preview
@@ -116,6 +122,7 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         restyleAll()
         updateWordCount(after: 0)
         onTextChange?(document.text)
+        updateFocus()
     }
 
     func setPalette(_ palette: EditorPalette) {
@@ -123,6 +130,7 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         self.palette = palette
         applyPaletteToView()
         restyleAll()
+        updateFocus()
     }
 
     private func applyPaletteToView() {
@@ -157,6 +165,18 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         document?.text = text
         updateWordCount(after: Self.wordCountDelay)
         onTextChange?(text)
+        updateFocus()
+        if textView.typewriterScrolling {
+            DispatchQueue.main.async { [weak textView] in textView?.centerInsertionPoint() }
+        }
+    }
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard let textView, !isApplyingStyles else { return }
+        updateFocus()
+        if textView.typewriterScrolling {
+            textView.centerInsertionPoint()
+        }
     }
 
     func undoManager(for view: NSTextView) -> UndoManager? {
@@ -284,6 +304,41 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         generation += 1
     }
 
+    // MARK: Focus mode
+
+    /// Turns focus mode on for `unit`, or off with nil.
+    func setFocus(_ unit: FocusUnit?) {
+        focusUnit = unit
+        updateFocus()
+    }
+
+    /// Dims everything but the sentence or paragraph around the insertion point.
+    /// The dimming is drawn on top of the text's own colors and isn't saved in it.
+    func updateFocus() {
+        guard let textView,
+              let layoutManager = textView.textLayoutManager,
+              let content = layoutManager.textContentManager else { return }
+        layoutManager.removeRenderingAttribute(.foregroundColor, for: content.documentRange)
+        guard let focusUnit else {
+            focusedRange = nil
+            textView.needsDisplay = true
+            return
+        }
+        let text = textView.string as NSString
+        let focus = FocusRange.range(focusUnit, in: text, at: textView.selectedRange().location)
+        focusedRange = focus
+        let outside = [
+            NSRange(location: 0, length: focus.location),
+            NSRange(location: NSMaxRange(focus), length: text.length - NSMaxRange(focus)),
+        ]
+        for range in outside where range.length > 0 {
+            if let textRange = content.genkoTextRange(for: range) {
+                layoutManager.addRenderingAttribute(.foregroundColor, value: palette.focusDimmed, for: textRange)
+            }
+        }
+        textView.needsDisplay = true
+    }
+
     // MARK: Word count
 
     private func updateWordCount(after delay: TimeInterval) {
@@ -292,11 +347,20 @@ final class EditorController: NSObject, ObservableObject, NSTextStorageDelegate,
         let text = textView.string
         let work = DispatchWorkItem { [weak self] in
             self?.workQueue.async {
-                let count = TextStatistics.wordCount(text)
-                DispatchQueue.main.async { self?.wordCount = count }
+                let counts = TextStatistics.counts(text)
+                DispatchQueue.main.async { self?.counts = counts }
             }
         }
         wordCountWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+}
+
+extension NSTextContentManager {
+    /// The text range for a UTF-16 range of the document.
+    func genkoTextRange(for range: NSRange) -> NSTextRange? {
+        guard let start = location(documentRange.location, offsetBy: range.location),
+              let end = location(start, offsetBy: range.length) else { return nil }
+        return NSTextRange(location: start, end: end)
     }
 }

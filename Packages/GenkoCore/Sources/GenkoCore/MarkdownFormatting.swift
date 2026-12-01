@@ -267,4 +267,49 @@ public enum MarkdownFormatting {
               rest.dropFirst().first == " " else { return nil }
         return digits.count + 2
     }
+
+    // MARK: Tables
+
+    /// Inserts a Markdown table with a header row and `rows` body rows, separated
+    /// from the text around it by blank lines. The first header cell is selected.
+    public static func table(rows: Int, columns: Int, in text: NSString, selection: NSRange) -> TextEdit {
+        let rows = min(max(rows, 1), 50)
+        let columns = min(max(columns, 1), 20)
+        let headers = (1...columns).map { "Column \($0)" }
+        var lines = ["| " + headers.joined(separator: " | ") + " |"]
+        lines.append("|" + String(repeating: " --- |", count: columns))
+        let emptyRow = "|" + String(repeating: "   |", count: columns)
+        lines.append(contentsOf: Array(repeating: emptyRow, count: rows))
+        let table = lines.joined(separator: "\n")
+
+        let start = selection.location
+        let end = NSMaxRange(selection)
+        let before: String
+        if start == 0 || text.substring(to: start).hasSuffix("\n\n") {
+            before = ""
+        } else if text.substring(to: start).hasSuffix("\n") {
+            before = "\n"
+        } else {
+            before = "\n\n"
+        }
+        let rest = text.substring(from: end)
+        let after: String
+        if rest.isEmpty {
+            after = "\n"
+        } else if rest.hasPrefix("\n\n") {
+            after = ""
+        } else if rest.hasPrefix("\n") {
+            after = "\n"
+        } else {
+            after = "\n\n"
+        }
+
+        let replacement = before + table + after
+        let firstCell = start + (before as NSString).length + 2
+        return TextEdit(
+            range: selection,
+            replacement: replacement,
+            selection: NSRange(location: firstCell, length: (headers[0] as NSString).length)
+        )
+    }
 }

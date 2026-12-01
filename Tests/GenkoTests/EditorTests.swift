@@ -173,4 +173,62 @@ final class EditorTests: XCTestCase {
             controller.restyleAllNow()
         }
     }
+
+    // MARK: M3 writing features
+
+    func testFocusModeFollowsTheInsertionPoint() {
+        let text = "First sentence. Second one.\n\nNext paragraph here.\n"
+        controller.load(MarkdownDocument(text: text))
+        controller.setFocus(.sentence)
+        textView.setSelectedRange(NSRange(location: 20, length: 0))
+        XCTAssertEqual(controller.focusedRange.map { (text as NSString).substring(with: $0) }, "Second one.")
+
+        controller.setFocus(.paragraph)
+        textView.setSelectedRange(NSRange(location: 32, length: 0))
+        XCTAssertEqual(controller.focusedRange.map { (text as NSString).substring(with: $0) }, "Next paragraph here.\n")
+
+        controller.setFocus(nil)
+        XCTAssertNil(controller.focusedRange)
+    }
+
+    func testInsertTableIsOneUndoableEdit() {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        controller.undoManager = undo
+        controller.load(MarkdownDocument(text: "Intro"))
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        undo.beginUndoGrouping()
+        textView.insertTable(rows: 1, columns: 2)
+        undo.endUndoGrouping()
+        XCTAssertEqual(textView.string, "Intro\n\n| Column 1 | Column 2 |\n| --- | --- |\n|   |   |\n")
+        XCTAssertEqual((textView.string as NSString).substring(with: textView.selectedRange()), "Column 1")
+        XCTAssertTrue(undo.canUndo)
+        undo.undo()
+        XCTAssertEqual(textView.string, "Intro")
+    }
+
+    func testTypewriterScrollingCentersTheInsertionPoint() throws {
+        let lines = (1...300).map { "Line \($0) of a long document." }
+        controller.load(MarkdownDocument(text: lines.joined(separator: "\n\n")))
+        controller.restyleAllNow()
+        textView.typewriterScrolling = true
+        let middle = (textView.string as NSString).range(of: "Line 150 ").location
+        textView.setSelectedRange(NSRange(location: middle, length: 0))
+        textView.centerInsertionPoint()
+        let caret = try XCTUnwrap(textView.insertionPointMidY())
+        let visible = textView.visibleRect
+        XCTAssertLessThan(abs(caret - visible.midY), visible.height * 0.2,
+                          "The insertion point should be near the middle of the editor")
+        XCTAssertGreaterThanOrEqual(textView.textContainerInset.height, visible.height / 2 - 1)
+    }
+
+    func testCountsUpdateAfterLoading() {
+        controller.load(MarkdownDocument(text: "One two. Three!\n\nFour."))
+        let updated = expectation(description: "counts")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { updated.fulfill() }
+        wait(for: [updated], timeout: 2)
+        XCTAssertEqual(controller.counts.words, 4)
+        XCTAssertEqual(controller.counts.sentences, 3)
+        XCTAssertEqual(controller.counts.paragraphs, 2)
+    }
 }

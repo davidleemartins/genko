@@ -1,3 +1,4 @@
+import GenkoCore
 import SwiftUI
 
 /// A document window: the editor, the preview when it's shown, and the word count.
@@ -12,6 +13,10 @@ struct EditorView: View {
     @AppStorage(PreferenceKey.theme) private var themeName = AppTheme.system.rawValue
     @AppStorage(PreferenceKey.showWordCount) private var showWordCount = true
     @AppStorage(PreferenceKey.previewLayout) private var layoutName = PreviewLayout.sideBySide.rawValue
+    @AppStorage(PreferenceKey.focusMode) private var focusMode = false
+    @AppStorage(PreferenceKey.focusUnit) private var focusUnitName = FocusUnit.sentence.rawValue
+    @AppStorage(PreferenceKey.typewriterScrolling) private var typewriterScrolling = false
+    @State private var showTableSheet = false
     /// Each window shows or hides its own preview. New windows start the way the last one was left.
     @State private var showPreview = UserDefaults.standard.bool(forKey: PreferenceKey.showPreview)
 
@@ -26,13 +31,26 @@ struct EditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             content
-            if showWordCount {
-                StatusBar(wordCount: controller.wordCount)
+            if showWordCount && !focusMode {
+                StatusBar(counts: controller.counts)
             }
         }
         .background(Color(nsColor: theme.palette.background))
         .frame(minWidth: 480, minHeight: 360)
+        .toolbar { FormatToolbar(showTableSheet: $showTableSheet) }
+        .toolbar(focusMode ? .hidden : .visible, for: .windowToolbar)
+        .sheet(isPresented: $showTableSheet) {
+            TableSheet(isPresented: $showTableSheet) { rows, columns in
+                controller.textView?.insertTable(rows: rows, columns: columns)
+            }
+        }
         .focusedSceneValue(\.previewVisible, $showPreview)
+        .focusedSceneValue(\.tableSheetVisible, $showTableSheet)
+        .onChange(of: focusMode) { applyFocusMode() }
+        .onChange(of: focusUnitName) { applyFocusMode() }
+        .onChange(of: typewriterScrolling) {
+            controller.textView?.typewriterScrolling = typewriterScrolling
+        }
         .onAppear(perform: setUp)
         .onDisappear { preview.closeWindow() }
         .onChange(of: themeName) {
@@ -83,7 +101,20 @@ struct EditorView: View {
         DispatchQueue.main.async {
             if let textView = controller.textView {
                 textView.window?.makeFirstResponder(textView)
+                textView.typewriterScrolling = typewriterScrolling
             }
+            applyFocusMode()
+        }
+    }
+
+    /// Dims all but the current sentence or paragraph, and hides the window's title,
+    /// toolbar and status bar while focus mode is on.
+    private func applyFocusMode() {
+        let unit = FocusUnit(rawValue: focusUnitName) ?? .sentence
+        controller.setFocus(focusMode ? unit : nil)
+        if let window = controller.textView?.window {
+            window.titleVisibility = focusMode ? .hidden : .visible
+            window.titlebarAppearsTransparent = focusMode
         }
     }
 
@@ -120,28 +151,20 @@ struct PreviewVisibleKey: FocusedValueKey {
     typealias Value = Binding<Bool>
 }
 
+/// Lets the Format menu open the focused window's Insert Table sheet.
+struct TableSheetVisibleKey: FocusedValueKey {
+    typealias Value = Binding<Bool>
+}
+
 extension FocusedValues {
     var previewVisible: Binding<Bool>? {
         get { self[PreviewVisibleKey.self] }
         set { self[PreviewVisibleKey.self] = newValue }
     }
-}
 
-/// The slim bar under the editor.
-struct StatusBar: View {
-    let wordCount: Int
-
-    var body: some View {
-        HStack {
-            Spacer()
-            Text(wordCount == 1 ? "1 word" : "\(wordCount.formatted()) words")
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-                .accessibilityLabel(wordCount == 1 ? "1 word" : "\(wordCount) words")
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 24)
+    var tableSheetVisible: Binding<Bool>? {
+        get { self[TableSheetVisibleKey.self] }
+        set { self[TableSheetVisibleKey.self] = newValue }
     }
 }
 

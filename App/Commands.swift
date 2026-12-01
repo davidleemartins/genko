@@ -1,49 +1,57 @@
+import GenkoCore
 import SwiftUI
 
 /// Sends a Format command to the focused editor.
-private func send(_ action: Selector) {
+func sendFormat(_ action: Selector) {
     NSApp.sendAction(action, to: nil, from: nil)
 }
 
 /// The Format menu.
 struct FormatCommands: Commands {
+    @FocusedBinding(\.tableSheetVisible) private var tableSheetVisible
+
     var body: some Commands {
         CommandMenu("Format") {
-            Button("Bold") { send(#selector(GenkoTextView.formatBold(_:))) }
+            Button("Bold") { sendFormat(#selector(GenkoTextView.formatBold(_:))) }
                 .keyboardShortcut("b")
-            Button("Italic") { send(#selector(GenkoTextView.formatItalic(_:))) }
+            Button("Italic") { sendFormat(#selector(GenkoTextView.formatItalic(_:))) }
                 .keyboardShortcut("i")
-            Button("Strikethrough") { send(#selector(GenkoTextView.formatStrikethrough(_:))) }
+            Button("Strikethrough") { sendFormat(#selector(GenkoTextView.formatStrikethrough(_:))) }
                 .keyboardShortcut("x", modifiers: [.command, .shift])
-            Button("Inline Code") { send(#selector(GenkoTextView.formatInlineCode(_:))) }
+            Button("Inline Code") { sendFormat(#selector(GenkoTextView.formatInlineCode(_:))) }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
-            Button("Link") { send(#selector(GenkoTextView.formatLink(_:))) }
+            Button("Link") { sendFormat(#selector(GenkoTextView.formatLink(_:))) }
                 .keyboardShortcut("k")
 
             Divider()
 
             Menu("Heading") {
-                Button("Heading 1") { send(#selector(GenkoTextView.formatHeading1(_:))) }
+                Button("Heading 1") { sendFormat(#selector(GenkoTextView.formatHeading1(_:))) }
                     .keyboardShortcut("1")
-                Button("Heading 2") { send(#selector(GenkoTextView.formatHeading2(_:))) }
+                Button("Heading 2") { sendFormat(#selector(GenkoTextView.formatHeading2(_:))) }
                     .keyboardShortcut("2")
-                Button("Heading 3") { send(#selector(GenkoTextView.formatHeading3(_:))) }
+                Button("Heading 3") { sendFormat(#selector(GenkoTextView.formatHeading3(_:))) }
                     .keyboardShortcut("3")
-                Button("Heading 4") { send(#selector(GenkoTextView.formatHeading4(_:))) }
+                Button("Heading 4") { sendFormat(#selector(GenkoTextView.formatHeading4(_:))) }
                     .keyboardShortcut("4")
-                Button("Heading 5") { send(#selector(GenkoTextView.formatHeading5(_:))) }
+                Button("Heading 5") { sendFormat(#selector(GenkoTextView.formatHeading5(_:))) }
                     .keyboardShortcut("5")
-                Button("Heading 6") { send(#selector(GenkoTextView.formatHeading6(_:))) }
+                Button("Heading 6") { sendFormat(#selector(GenkoTextView.formatHeading6(_:))) }
                     .keyboardShortcut("6")
             }
-            Button("Block Quote") { send(#selector(GenkoTextView.formatQuote(_:))) }
+            Button("Block Quote") { sendFormat(#selector(GenkoTextView.formatQuote(_:))) }
                 .keyboardShortcut("'")
-            Button("Code Block") { send(#selector(GenkoTextView.formatCodeBlock(_:))) }
+            Button("Code Block") { sendFormat(#selector(GenkoTextView.formatCodeBlock(_:))) }
                 .keyboardShortcut("c", modifiers: [.command, .option])
-            Button("Bulleted List") { send(#selector(GenkoTextView.formatBulletedList(_:))) }
+            Button("Bulleted List") { sendFormat(#selector(GenkoTextView.formatBulletedList(_:))) }
                 .keyboardShortcut("8", modifiers: [.command, .shift])
-            Button("Numbered List") { send(#selector(GenkoTextView.formatNumberedList(_:))) }
+            Button("Numbered List") { sendFormat(#selector(GenkoTextView.formatNumberedList(_:))) }
                 .keyboardShortcut("7", modifiers: [.command, .shift])
+
+            Divider()
+
+            Button("Insert Table…") { tableSheetVisible = true }
+                .disabled(tableSheetVisible == nil)
         }
     }
 }
@@ -53,6 +61,9 @@ struct GenkoViewCommands: Commands {
     @AppStorage(PreferenceKey.theme) private var themeName = AppTheme.system.rawValue
     @AppStorage(PreferenceKey.showWordCount) private var showWordCount = true
     @AppStorage(PreferenceKey.previewLayout) private var layoutName = PreviewLayout.sideBySide.rawValue
+    @AppStorage(PreferenceKey.focusMode) private var focusMode = false
+    @AppStorage(PreferenceKey.focusUnit) private var focusUnitName = FocusUnit.sentence.rawValue
+    @AppStorage(PreferenceKey.typewriterScrolling) private var typewriterScrolling = false
     @FocusedBinding(\.previewVisible) private var previewVisible
 
     var body: some Commands {
@@ -75,7 +86,16 @@ struct GenkoViewCommands: Commands {
                     Text(theme.title).tag(theme.rawValue)
                 }
             }
-            Toggle("Show Word Count", isOn: $showWordCount)
+            Toggle("Show Status Bar", isOn: $showWordCount)
+            Divider()
+            Toggle("Focus Mode", isOn: $focusMode)
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+            Picker("Focus On", selection: $focusUnitName) {
+                Text("Sentence").tag(FocusUnit.sentence.rawValue)
+                Text("Paragraph").tag(FocusUnit.paragraph.rawValue)
+            }
+            Toggle("Typewriter Scrolling", isOn: $typewriterScrolling)
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             Divider()
         }
     }

@@ -6,6 +6,15 @@ import GenkoCore
 final class GenkoTextView: NSTextView {
     var palette: EditorPalette = .standard
 
+    /// Keeps the line being edited near the middle of the editor.
+    var typewriterScrolling = false {
+        didSet {
+            guard typewriterScrolling != oldValue else { return }
+            updateWritingColumn()
+            centerInsertionPoint()
+        }
+    }
+
     /// Vertical space above the first line and below the last.
     static let verticalInset: CGFloat = 40
 
@@ -68,15 +77,58 @@ final class GenkoTextView: NSTextView {
         updateWritingColumn()
     }
 
-    /// Centers a column about 72 characters wide.
+    /// Centers a column about 72 characters wide. With typewriter scrolling, the
+    /// space above and below the text is half the editor's height, so the first
+    /// and last lines can reach the middle too.
     func updateWritingColumn() {
         let inset = CGFloat(WritingColumn.horizontalInset(
             viewWidth: Double(bounds.width),
             averageCharacterWidth: Double(palette.averageCharacterWidth)
         ))
-        if abs(textContainerInset.width - inset) > 0.5 {
-            textContainerInset = NSSize(width: inset, height: Self.verticalInset)
+        var vertical = Self.verticalInset
+        if typewriterScrolling, let viewport = enclosingScrollView?.contentSize.height {
+            vertical = max(Self.verticalInset, (viewport / 2).rounded())
         }
+        if abs(textContainerInset.width - inset) > 0.5 || abs(textContainerInset.height - vertical) > 0.5 {
+            textContainerInset = NSSize(width: inset, height: vertical)
+        }
+    }
+
+    // MARK: Typewriter scrolling
+
+    /// Scrolls so the insertion point sits in the middle of the editor.
+    func centerInsertionPoint() {
+        guard typewriterScrolling,
+              let scrollView = enclosingScrollView,
+              let midY = insertionPointMidY() else { return }
+        updateWritingColumn()
+        let clip = scrollView.contentView
+        let y = TypewriterScroll.originY(
+            caretMidY: Double(midY),
+            viewportHeight: Double(clip.bounds.height),
+            contentHeight: Double(frame.height)
+        )
+        if abs(clip.bounds.origin.y - CGFloat(y)) > 0.5 {
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: CGFloat(y)))
+            scrollView.reflectScrolledClipView(clip)
+        }
+    }
+
+    /// The vertical middle of the insertion point, in the text view's coordinates.
+    func insertionPointMidY() -> CGFloat? {
+        guard let layoutManager = textLayoutManager,
+              let content = layoutManager.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: selectedRange().location)
+        else { return nil }
+        let range = NSTextRange(location: location)
+        layoutManager.ensureLayout(for: range)
+        var caret: CGRect?
+        layoutManager.enumerateTextSegments(in: range, type: .selection, options: [.rangeNotRequired]) { _, rect, _, _ in
+            caret = rect
+            return false
+        }
+        guard let caret else { return nil }
+        return caret.midY + textContainerOrigin.y
     }
 
     // MARK: Spelling and grammar settings
@@ -109,6 +161,11 @@ final class GenkoTextView: NSTextView {
     @objc func formatQuote(_ sender: Any?) { prefix(.quote, actionName: "Block Quote") }
     @objc func formatBulletedList(_ sender: Any?) { prefix(.bulletedList, actionName: "Bulleted List") }
     @objc func formatNumberedList(_ sender: Any?) { prefix(.numberedList, actionName: "Numbered List") }
+
+    /// Inserts an empty table with a header row.
+    func insertTable(rows: Int, columns: Int) {
+        apply(MarkdownFormatting.table(rows: rows, columns: columns, in: currentText, selection: selectedRange()), actionName: "Insert Table")
+    }
 
     @objc func formatHeading1(_ sender: Any?) { heading(1) }
     @objc func formatHeading2(_ sender: Any?) { heading(2) }
