@@ -72,7 +72,7 @@ final class DocumentExporter: ObservableObject {
         let alert = NSAlert()
         alert.messageText = "The document couldn't be exported as \(Self.formatName(format))."
         alert.informativeText = error.localizedDescription
-        alert.beginSheetModal(for: window)
+        alert.beginSheetModal(for: window, completionHandler: nil)
     }
 
     /// The standalone web page: the laid-out document with Genko's styles, and
@@ -125,7 +125,7 @@ final class DocumentExporter: ObservableObject {
                 let alert = NSAlert()
                 alert.messageText = "The document couldn't be printed."
                 alert.informativeText = error.localizedDescription
-                alert.beginSheetModal(for: window)
+                alert.beginSheetModal(for: window, completionHandler: nil)
             }
         }
     }
