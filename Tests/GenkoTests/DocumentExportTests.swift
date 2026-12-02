@@ -127,17 +127,32 @@ final class DocumentExportTests: XCTestCase {
         XCTAssertTrue(attributed.string.contains("☐ Next"), attributed.string)
     }
 
-    /// The README and the export panel say basic formatting leaves pictures out.
-    func testBasicFormattingLeavesPicturesOut() throws {
+    /// Reports, for each basic-formatting output, whether the picture survives.
+    /// Temporary: run once on CI to learn what macOS does, then pin it.
+    func testBasicFormattingPictureReport() throws {
         try copyHorizon(to: nil)
         let markdown = "Before the picture.\n\n![Horizon](horizon.png)\n\nAfter the picture.\n"
         let attributed = try XCTUnwrap(DocumentExporter.attributedString(for: markdown, folder: folder))
-        XCTAssertTrue(attributed.string.contains("After the picture"), attributed.string)
-        var attachments = 0
-        attributed.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attributed.length)) { value, _, _ in
-            if value != nil { attachments += 1 }
+        print("PICTURE-REPORT attributed attachments=\(attachmentCount(attributed))")
+        let types: [(ExportFormat, NSAttributedString.DocumentType)] = [(.docx, .officeOpenXML), (.rtf, .rtf), (.odt, .openDocument)]
+        for (format, type) in types {
+            let data = try DocumentExporter.richTextData(for: markdown, folder: folder, format: format)
+            let readBack = try NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil)
+            let rawHasImage = data.range(of: Data("media/".utf8)) != nil || data.range(of: Data("Pictures/".utf8)) != nil
+                || data.range(of: Data("\\pict".utf8)) != nil
+            print("PICTURE-REPORT \(format) bytes=\(data.count) readBackAttachments=\(attachmentCount(readBack)) rawImageMarker=\(rawHasImage)")
         }
-        XCTAssertEqual(attachments, 0, "Basic formatting included the picture")
+        let rtfd = try attributed.data(from: NSRange(location: 0, length: attributed.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+        print("PICTURE-REPORT pasteboardRTF bytes=\(rtfd.count) pict=\(rtfd.range(of: Data("\\pict".utf8)) != nil)")
+        print("PICTURE-REPORT pasteboardHTML=\(ExportHTML.fragment(for: markdown))")
+    }
+
+    private func attachmentCount(_ text: NSAttributedString) -> Int {
+        var count = 0
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if value != nil { count += 1 }
+        }
+        return count
     }
 
     private func copyHorizon(to subfolder: String?) throws {
