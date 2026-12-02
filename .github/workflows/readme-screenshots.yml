@@ -35,17 +35,32 @@ jobs:
       - name: Take screenshots
         run: |
           format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
-          rm -rf docs/images
-          mkdir -p docs/images
-          TEST_RUNNER_GENKO_SCREENSHOT_DIR="$GITHUB_WORKSPACE/docs/images" \
           xcodebuild test \
             -project Genko.xcodeproj \
             -scheme Genko \
             -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath "$DERIVED_DATA" \
             -only-testing:GenkoUITests/ReadmeScreenshotTests \
+            -resultBundlePath "$RUNNER_TEMP/Readme.xcresult" \
             CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
             2>&1 | format
+
+      - name: Copy screenshots to docs/images
+        run: |
+          # The UI test runner can't write into the checkout, so the pictures
+          # come out of the result bundle, renamed from their attachment names.
+          out="$RUNNER_TEMP/attachments"
+          mkdir -p "$out"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Readme.xcresult" --output-path "$out"
+          cat "$out/manifest.json"
+          rm -rf docs/images
+          mkdir -p docs/images
+          jq -r '.[].attachments[] | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' "$out/manifest.json" |
+            while IFS=$'\t' read -r file name; do
+              base="${name%%_*}"
+              base="${base%.png}"
+              cp "$out/$file" "docs/images/$base.png"
+            done
           ls -l docs/images
 
       - name: Commit screenshots
