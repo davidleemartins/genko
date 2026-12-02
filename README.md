@@ -8,6 +8,8 @@ A distraction-free Markdown editor for macOS, built natively in Swift. Write in 
 
 > ⚠️ **Alpha software.** Bugs are expected, and settings may change between versions without notice. Don't rely on Genko as the only copy of anything important. Keep backups.
 
+![Genko with a document in the editor and its live preview beside it](docs/images/editor-and-preview.png)
+
 ## Features
 
 - **Styled source.** Headings, emphasis, links, lists, quotes and code are styled as you type, and the Markdown stays visible and editable.
@@ -22,6 +24,12 @@ A distraction-free Markdown editor for macOS, built natively in Swift. Write in 
 - **Themes.** Light, Dark, Sepia, or match the system.
 - **Settings.** Font, size, line width, how strongly focus mode dims the rest, and more.
 - **Export and print.** HTML, PDF, Word, RTF and OpenDocument, plus Print and Copy as HTML or Rich Text.
+
+<p align="center">
+  <img src="docs/images/focus-mode-dark.png" width="49%" alt="Focus mode in the Dark theme, with every paragraph but the current one dimmed">
+  <img src="docs/images/editor-sepia.png" width="49%" alt="The editor in the Sepia theme">
+</p>
+<p align="center"><em>Focus mode in Dark, and the editor in Sepia.</em></p>
 
 ## Installing
 

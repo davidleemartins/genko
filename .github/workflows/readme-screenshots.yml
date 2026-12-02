@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [readme-screenshots]
-    paths-ignore: [docs/images/**]
+    paths-ignore: [docs/images/**, README.md]
 
 permissions:
   contents: write
