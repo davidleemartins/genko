@@ -1,0 +1,61 @@
+name: README screenshots
+
+# Takes the README's screenshots on a Mac and commits them to docs/images on
+# the branch it ran for. Run it from the Actions tab, or push to the
+# readme-screenshots branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [readme-screenshots]
+    paths-ignore: [docs/images/**]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/build/DerivedData
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Take screenshots
+        run: |
+          format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          rm -rf docs/images
+          mkdir -p docs/images
+          TEST_RUNNER_GENKO_SCREENSHOT_DIR="$GITHUB_WORKSPACE/docs/images" \
+          xcodebuild test \
+            -project Genko.xcodeproj \
+            -scheme Genko \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:GenkoUITests/ReadmeScreenshotTests \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            2>&1 | format
+          ls -l docs/images
+
+      - name: Commit screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images
+          if git diff --cached --quiet; then
+            echo "The screenshots didn't change."
+          else
+            git commit -m "Update README screenshots"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
