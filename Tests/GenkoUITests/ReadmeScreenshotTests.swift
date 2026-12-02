@@ -13,7 +13,7 @@ final class ReadmeScreenshotTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("TestFixtures/readme-sample.md")
+            .appendingPathComponent("TestFixtures/Lorem Ipsum.md")
             .path
     }
 
@@ -30,7 +30,7 @@ final class ReadmeScreenshotTests: XCTestCase {
         XCTAssertTrue(preview.staticTexts["Lorem Ipsum"].waitForExistence(timeout: 15), "The preview didn't show the sample")
         // Let math and fonts finish.
         Thread.sleep(forTimeInterval: 3)
-        save(window.screenshot(), name: "editor-and-preview")
+        save(shot(of: window), name: "editor-and-preview")
     }
 
     /// Focus mode on a paragraph, in the dark theme.
@@ -45,7 +45,7 @@ final class ReadmeScreenshotTests: XCTestCase {
         text.typeKey(.downArrow, modifierFlags: [])
         text.typeKey(.downArrow, modifierFlags: [])
         Thread.sleep(forTimeInterval: 2)
-        save(window.screenshot(), name: "focus-mode-dark")
+        save(shot(of: window), name: "focus-mode-dark")
     }
 
     /// The editor alone, in the sepia theme.
@@ -54,7 +54,7 @@ final class ReadmeScreenshotTests: XCTestCase {
         defer { app.terminate() }
         let window = try editorWindow(app)
         Thread.sleep(forTimeInterval: 2)
-        save(window.screenshot(), name: "editor-sepia")
+        save(shot(of: window), name: "editor-sepia")
     }
 
     private func launch(theme: String, showPreview: Bool = false, extra: [String] = []) -> XCUIApplication {
@@ -70,6 +70,9 @@ final class ReadmeScreenshotTests: XCTestCase {
             "-focusMode", "NO",
             "-typewriterScrolling", "NO",
             "-draftMode", "NO",
+            // Spelling marks would underline most of the lorem ipsum.
+            "-continuousSpellChecking", "NO",
+            "-grammarChecking", "NO",
         ] + extra
         app.launch()
         return app
@@ -82,14 +85,30 @@ final class ReadmeScreenshotTests: XCTestCase {
         return window
     }
 
-    private func save(_ screenshot: XCUIScreenshot, name: String) {
-        let attachment = XCTAttachment(screenshot: screenshot)
+    /// The window cut out of a picture of the whole screen. A window's own
+    /// screenshot leaves the preview's web page blank, and the screen's doesn't.
+    private func shot(of window: XCUIElement) -> NSImage {
+        let screen = XCUIScreen.main.screenshot().image
+        guard let full = screen.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return window.screenshot().image
+        }
+        let scale = CGFloat(full.width) / screen.size.width
+        let frame = window.frame
+        let rect = CGRect(x: frame.minX * scale, y: frame.minY * scale,
+                          width: frame.width * scale, height: frame.height * scale).integral
+        guard let cropped = full.cropping(to: rect) else { return window.screenshot().image }
+        return NSImage(cgImage: cropped, size: frame.size)
+    }
+
+    private func save(_ image: NSImage, name: String) {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else {
+            XCTFail("Couldn't make a PNG of \(name)")
+            return
+        }
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        guard let directory = ProcessInfo.processInfo.environment["GENKO_SCREENSHOT_DIR"] else { return }
-        let folder = URL(fileURLWithPath: directory)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? screenshot.pngRepresentation.write(to: folder.appendingPathComponent("\(name).png"))
     }
 }
