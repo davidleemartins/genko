@@ -600,8 +600,11 @@ final class MenuTests: XCTestCase {
             print("warning: couldn't read whether Check Spelling While Typing is ticked")
         }
 
+        // The editor's window came to the front for the Edit menu, so bring Settings back.
+        _ = openSettings()
         settingsTab(settings, "Preview")
-        XCTAssertTrue(settings.checkBoxes["settingsShowPreview"].firstMatch.waitForExistence(timeout: 3), "No preview setting")
+        XCTAssertTrue(settings.checkBoxes["settingsShowPreview"].firstMatch.waitForExistence(timeout: 3),
+                      "No preview setting: \(settings.debugDescription)")
         XCTAssertTrue(settings.popUpButtons["settingsPreviewLayout"].firstMatch.exists, "No preview layout setting")
         assertNoError("Settings")
     }
