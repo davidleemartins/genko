@@ -1,0 +1,102 @@
+name: README screenshots
+
+# Takes the README's screenshots on a Mac and commits them to docs/images on
+# the branch it ran for. Run it from the Actions tab after a visual change.
+# It doesn't run on push, because each run redraws the pictures with tiny
+# pixel differences and would commit them again.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DERIVED_DATA: ${{ github.workspace }}/build/DerivedData
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Take screenshots
+        run: |
+          format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          xcodebuild test \
+            -project Genko.xcodeproj \
+            -scheme Genko \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:GenkoUITests/ReadmeScreenshotTests \
+            -resultBundlePath "$RUNNER_TEMP/Readme.xcresult" \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            2>&1 | format
+
+      - name: Copy screenshots to docs/images
+        run: |
+          # The UI test runner can't write into the checkout, so the pictures
+          # come out of the result bundle, renamed from their attachment names.
+          out="$RUNNER_TEMP/attachments"
+          mkdir -p "$out"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Readme.xcresult" --output-path "$out"
+          cat "$out/manifest.json"
+          rm -rf docs/images
+          mkdir -p docs/images
+          jq -r '.[].attachments[] | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' "$out/manifest.json" |
+            while IFS=$'\t' read -r file name; do
+              base="${name%%_*}"
+              base="${base%.*}"
+              if [ "$base" = "preview-frame" ]; then
+                echo "PREVIEW_FRAME=$(cat "$out/$file")" >> "$GITHUB_ENV"
+              else
+                cp "$out/$file" "docs/images/$base.png"
+              fi
+            done
+          ls -l docs/images
+
+      - name: Draw the preview into its pane
+        run: |
+          # Screenshots on this machine leave the preview's web page blank, so
+          # a unit test renders the same page at the pane's size and it's drawn in.
+          echo "Preview pane: $PREVIEW_FRAME"
+          read -r x y w h <<< "$PREVIEW_FRAME"
+          format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          TEST_RUNNER_GENKO_README_PREVIEW_SIZE="$w $h" \
+          TEST_RUNNER_GENKO_README_PREVIEW_OUT="$RUNNER_TEMP/preview.png" \
+          xcodebuild test \
+            -project Genko.xcodeproj \
+            -scheme Genko \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:GenkoTests/ReadmePreviewRenderTests \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            2>&1 | format
+          test -s "$RUNNER_TEMP/preview.png"
+          swift scripts/composite-preview.swift docs/images/editor-and-preview.png "$RUNNER_TEMP/preview.png" "$PREVIEW_FRAME"
+
+      - name: Round the corners
+        # The screen capture shows the desktop behind the window's corners.
+        run: swift scripts/round-corners.swift 12 docs/images/*.png
+
+      - name: Commit screenshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/images
+          if git diff --cached --quiet; then
+            echo "The screenshots didn't change."
+          else
+            git commit -m "Update README screenshots"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
