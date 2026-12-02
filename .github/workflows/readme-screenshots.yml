@@ -87,6 +87,10 @@ jobs:
           test -s "$RUNNER_TEMP/preview.png"
           swift scripts/composite-preview.swift docs/images/editor-and-preview.png "$RUNNER_TEMP/preview.png" "$PREVIEW_FRAME"
 
+      - name: Round the corners
+        # The screen capture shows the desktop behind the window's corners.
+        run: swift scripts/round-corners.swift 12 docs/images/*.png
+
       - name: Commit screenshots
         run: |
           git config user.name "github-actions[bot]"
