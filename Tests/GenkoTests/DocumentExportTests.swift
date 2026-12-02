@@ -65,6 +65,17 @@ final class DocumentExportTests: XCTestCase {
         XCTAssertFalse(html.contains("KaTeX_"), "KaTeX's styles were added to a page with no math")
     }
 
+    /// The README says HTML export links pictures by their own paths and doesn't
+    /// build them into the page.
+    func testHTMLLinksPicturesByTheirPath() async throws {
+        try copyHorizon(to: "pictures")
+        let markdown = "# Pictures\n\n![Horizon](pictures/horizon.png)\n"
+        let data = try await exporter(for: markdown).standaloneHTML(for: markdown)
+        let html = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(html.contains("src=\"pictures/horizon.png\""), "The picture's path changed: \(html.suffix(400))")
+        XCTAssertFalse(html.contains("data:image"), "The picture was built into the page")
+    }
+
     // MARK: PDF
 
     func testPDFIsSplitIntoPages() async throws {
@@ -114,6 +125,46 @@ final class DocumentExportTests: XCTestCase {
         let attributed = try XCTUnwrap(DocumentExporter.attributedString(for: "- [x] Done\n- [ ] Next\n", folder: nil))
         XCTAssertTrue(attributed.string.contains("☑ Done"), attributed.string)
         XCTAssertTrue(attributed.string.contains("☐ Next"), attributed.string)
+    }
+
+    /// The README and the export panel say Word, RTF and OpenDocument export
+    /// leave pictures out. The system's conversion keeps a picture as an
+    /// attachment, but none of the three file formats writes it.
+    func testBasicFormattingExportLeavesPicturesOut() throws {
+        try copyHorizon(to: nil)
+        let markdown = "Before the picture.\n\n![Horizon](horizon.png)\n\nAfter the picture.\n"
+        let types: [(ExportFormat, NSAttributedString.DocumentType, String)] = [
+            (.docx, .officeOpenXML, "media/"),
+            (.rtf, .rtf, "\\pict"),
+            (.odt, .openDocument, "Pictures/"),
+        ]
+        for (format, type, marker) in types {
+            let data = try DocumentExporter.richTextData(for: markdown, folder: folder, format: format)
+            XCTAssertNil(data.range(of: Data(marker.utf8)), "\(format) wrote the picture")
+            let readBack = try NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil)
+            XCTAssertTrue(readBack.string.contains("After the picture"), "\(format) lost the text: \(readBack.string)")
+            XCTAssertEqual(attachmentCount(readBack), 0, "\(format) kept the picture")
+        }
+    }
+
+    private func attachmentCount(_ text: NSAttributedString) -> Int {
+        var count = 0
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            if value != nil { count += 1 }
+        }
+        return count
+    }
+
+    private func copyHorizon(to subfolder: String?) throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("TestFixtures/horizon.png")
+        var destination: URL = folder
+        if let subfolder {
+            destination = folder.appendingPathComponent(subfolder)
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        }
+        try FileManager.default.copyItem(at: source, to: destination.appendingPathComponent("horizon.png"))
     }
 
     private func hasBold(_ text: NSAttributedString, around phrase: String) -> Bool {
