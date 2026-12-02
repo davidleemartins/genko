@@ -471,6 +471,164 @@ final class MenuTests: XCTestCase {
         assertNoError("Help → Markdown Cheat Sheet")
     }
 
+    // MARK: Draft Mode
+
+    func testDraftModeOnlyAddsText() throws {
+        launch()
+        replaceText(with: "one two")
+        choose("View", "Draft Mode")
+        XCTAssertTrue(window.staticTexts["draftModeLabel"].waitForExistence(timeout: 5),
+                      "The status bar doesn't say Draft Mode")
+
+        editor.typeText(" three")
+        XCTAssertEqual(editorText, "one two three", "Draft Mode should still let you type")
+        editor.typeKey(.delete, modifierFlags: [])
+        XCTAssertEqual(editorText, "one two three", "Delete removed text in Draft Mode")
+        editor.typeKey(.delete, modifierFlags: .option)
+        XCTAssertEqual(editorText, "one two three", "Option-Delete removed a word in Draft Mode")
+        editor.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(editorText, "one two three", "Undo removed typing in Draft Mode")
+        editor.typeKey("a", modifierFlags: .command)
+        editor.typeKey("x", modifierFlags: .command)
+        XCTAssertEqual(editorText, "one two three", "Cut removed text in Draft Mode")
+        editor.typeText("x")
+        XCTAssertEqual(editorText, "one two three", "Typing over a selection replaced it in Draft Mode")
+        // Wrapping a selection in marks only adds characters, so it still works.
+        choose("Format", "Bold")
+        XCTAssertEqual(editorText, "**one two three**", "Format → Bold should still wrap the selection in Draft Mode")
+
+        menu("Edit").click()
+        let undo = menu("Edit").menus.firstMatch.menuItems.matching(identifier: "undo:").firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "No Edit → Undo item")
+        XCTAssertFalse(undo.isEnabled, "Edit → Undo should be off in Draft Mode")
+        app.typeKey(.escape, modifierFlags: [])
+
+        choose("View", "Draft Mode")
+        XCTAssertFalse(window.staticTexts["draftModeLabel"].waitForExistence(timeout: 2),
+                       "The status bar still says Draft Mode after it's off")
+        XCTAssertEqual(editorText, "**one two three**", "Turning Draft Mode off changed the text")
+        editor.typeKey(.rightArrow, modifierFlags: .command)
+        editor.typeKey(.delete, modifierFlags: [])
+        XCTAssertEqual(editorText, "**one two three*", "Delete should work again once Draft Mode is off")
+        choose("Edit", "undo:")
+        XCTAssertEqual(editorText, "**one two three**", "Undo should work again once Draft Mode is off")
+    }
+
+    // MARK: Settings and About
+
+    private func openSettings() -> XCUIElement {
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows.matching(NSPredicate(format: "identifier CONTAINS[c] 'settings' OR title IN %@",
+                                                        ["Editor", "Appearance", "Writing", "Preview"])).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 5), "Genko → Settings… opened no window. Windows: \(app.windows.allElementsBoundByIndex.map(\.title))")
+        return settings
+    }
+
+    private func settingsTab(_ settings: XCUIElement, _ name: String) {
+        let tab = settings.toolbars.buttons[name].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 5), "Settings has no \(name) tab: \(settings.toolbars.buttons.allElementsBoundByIndex.map(\.label))")
+        tab.click()
+    }
+
+    func testSettingsFontSizeChangesTheEditor() throws {
+        launch()
+        // Once Settings is open, it's the first window, so find the editor by its name.
+        let editor = app.textViews["Document text"].firstMatch
+        let before = TextPixels.dark(in: editor.screenshot())
+        let settings = openSettings()
+        settingsTab(settings, "Editor")
+        // The Editor tab's only stepper is the font size.
+        let stepper = settings.steppers.firstMatch
+        XCTAssertTrue(stepper.waitForExistence(timeout: 5), "Settings → Editor has no font size: \(settings.debugDescription)")
+        for _ in 0..<8 { stepper.incrementArrows.firstMatch.click() }
+        XCTAssertTrue(settings.staticTexts["24 pt"].waitForExistence(timeout: 3), "The font size didn't go up to 24 pt")
+        Thread.sleep(forTimeInterval: 1)
+        let after = TextPixels.dark(in: editor.screenshot())
+        XCTAssertGreaterThan(Double(after), Double(before) * 1.2,
+                             "24 pt text should cover more of the editor than 16 pt (\(before) → \(after) dark pixels)")
+
+        let font = settings.popUpButtons.firstMatch
+        XCTAssertTrue(font.exists, "Settings → Editor has no font menu")
+        for name in ["New York", "SF Mono", "System (San Francisco)"] {
+            font.click()
+            settings.menuItems[name].firstMatch.click()
+            Thread.sleep(forTimeInterval: 0.5)
+            XCTAssertTrue(editor.exists, "Choosing \(name) lost the editor")
+        }
+        let lineWidth = settings.sliders.firstMatch
+        XCTAssertTrue(lineWidth.exists, "Settings → Editor has no line width")
+        lineWidth.adjust(toNormalizedSliderPosition: 0)
+        XCTAssertTrue(settings.staticTexts["About 50 characters a line"].waitForExistence(timeout: 3),
+                      "The narrowest line width should be 50 characters")
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertTrue(editor.exists, "Changing the line width lost the editor")
+    }
+
+    func testEverySettingsTabHasItsControls() throws {
+        launch()
+        let settings = openSettings()
+        settingsTab(settings, "Appearance")
+        for theme in ["theme-light", "theme-sepia", "theme-dark", "theme-system"] {
+            let swatch = settings.buttons[theme].firstMatch
+            XCTAssertTrue(swatch.waitForExistence(timeout: 3), "Settings → Appearance has no \(theme) swatch")
+            swatch.click()
+        }
+        XCTAssertTrue(settings.checkBoxes["settingsStatusBar"].firstMatch.exists, "No status bar setting")
+
+        settingsTab(settings, "Writing")
+        for id in ["settingsSpelling", "settingsGrammar", "settingsTypewriter"] {
+            XCTAssertTrue(settings.checkBoxes[id].firstMatch.waitForExistence(timeout: 3), "Settings → Writing has no \(id)")
+        }
+        let strongly = settings.radioButtons["Strongly"].firstMatch
+        XCTAssertTrue(strongly.exists, "Settings → Writing has no Dim the rest: \(settings.debugDescription)")
+        strongly.click()
+        let spelling = settings.checkBoxes["settingsSpelling"].firstMatch
+        spelling.click()
+        // The Edit menu shows the editor's spelling setting once its window is in front.
+        app.textViews["Document text"].firstMatch.click()
+        menu("Edit").click()
+        menu("Edit").menus.firstMatch.menuItems["Spelling and Grammar"].hover()
+        let check = app.menuItems["Check Spelling While Typing"].firstMatch
+        XCTAssertTrue(check.waitForExistence(timeout: 5), "No Check Spelling While Typing item")
+        // A menu item's value says whether it's ticked, where XCUITest can read it.
+        let ticked = (check.value as? Int).map { $0 != 0 } ?? (check.value as? Bool)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        if let ticked {
+            XCTAssertFalse(ticked, "Turning spelling off in Settings didn't turn it off in the editor")
+        } else {
+            print("warning: couldn't read whether Check Spelling While Typing is ticked")
+        }
+
+        // The editor's window came to the front for the Edit menu, so bring Settings back.
+        _ = openSettings()
+        settingsTab(settings, "Preview")
+        XCTAssertTrue(settings.checkBoxes["settingsShowPreview"].firstMatch.waitForExistence(timeout: 3),
+                      "No preview setting: \(settings.debugDescription)")
+        XCTAssertTrue(settings.popUpButtons["settingsPreviewLayout"].firstMatch.exists, "No preview layout setting")
+        assertNoError("Settings")
+    }
+
+    func testAboutShowsTheVersionAndAcknowledgments() throws {
+        launch()
+        choose("Genko", "About Genko")
+        let about = app.windows["About Genko"]
+        XCTAssertTrue(about.waitForExistence(timeout: 5), "Genko → About Genko opened no window")
+        XCTAssertTrue(about.staticTexts["原稿"].exists || about.staticTexts["Genkō"].exists, "About doesn't show 原稿")
+        let version = about.staticTexts["aboutVersion"]
+        XCTAssertTrue(version.exists, "About doesn't show the version")
+        let versionText = (version.value as? String) ?? version.label
+        XCTAssertTrue(versionText.hasPrefix("Version 0.1.0"), "About shows \(versionText)")
+        XCTAssertTrue(about.staticTexts["Free software under the MIT License."].exists, "About doesn't name the license")
+        about.buttons["aboutAcknowledgments"].click()
+        let acknowledgments = app.windows["Acknowledgments"]
+        XCTAssertTrue(acknowledgments.waitForExistence(timeout: 5), "Acknowledgments… opened no window")
+        let text = acknowledgments.textViews.firstMatch.value as? String ?? ""
+        for name in ["swift-markdown", "cmark-gfm", "KaTeX", "SIL Open Font License"] {
+            XCTAssertTrue(text.contains(name), "The acknowledgments don't mention \(name)")
+        }
+    }
+
     func testToolbarHidesAndShows() throws {
         launch()
         let bold = window.toolbars.buttons.firstMatch

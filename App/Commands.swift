@@ -64,6 +64,7 @@ struct GenkoViewCommands: Commands {
     @AppStorage(PreferenceKey.focusMode) private var focusMode = false
     @AppStorage(PreferenceKey.focusUnit) private var focusUnitName = FocusUnit.sentence.rawValue
     @AppStorage(PreferenceKey.typewriterScrolling) private var typewriterScrolling = false
+    @AppStorage(PreferenceKey.draftMode) private var draftMode = false
     @FocusedBinding(\.previewVisible) private var previewVisible
 
     var body: some Commands {
@@ -96,6 +97,8 @@ struct GenkoViewCommands: Commands {
             }
             Toggle("Typewriter Scrolling", isOn: $typewriterScrolling)
                 .keyboardShortcut("t", modifiers: [.command, .shift])
+            Toggle("Draft Mode", isOn: $draftMode)
+                .keyboardShortcut("d", modifiers: [.command, .shift])
             Divider()
         }
     }

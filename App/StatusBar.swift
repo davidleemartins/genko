@@ -39,6 +39,7 @@ enum StatusStat: String, CaseIterable, Identifiable {
 /// The slim bar under the editor. Clicking the count shows every count.
 struct StatusBar: View {
     let counts: TextCounts
+    var draftMode = false
     @AppStorage(PreferenceKey.statusStat) private var statName = StatusStat.words.rawValue
     @State private var showDetails = false
 
@@ -48,6 +49,13 @@ struct StatusBar: View {
 
     var body: some View {
         HStack {
+            if draftMode {
+                Text("Draft Mode")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .help("You can only add text. Turn it off in View → Draft Mode.")
+                    .accessibilityIdentifier("draftModeLabel")
+            }
             Spacer()
             Button {
                 showDetails.toggle()
@@ -60,6 +68,9 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .help("Show statistics")
             .accessibilityIdentifier("statusStat")
+            .accessibilityLabel("Statistics")
+            .accessibilityValue(stat.label(for: counts))
+            .accessibilityHint("Shows every count, and lets you pick the one shown here")
             .popover(isPresented: $showDetails, arrowEdge: .top) {
                 StatisticsDetails(counts: counts, statName: $statName)
             }

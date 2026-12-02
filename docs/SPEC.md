@@ -90,6 +90,8 @@ A distraction-free Markdown editor for macOS, built natively in Swift.
 - A Settings window for font, size, line width, theme, spell check, focus mode style, typewriter mode and preview layout.
 - An About window with 原稿 / "manuscript", the version, the license, and acknowledgments for KaTeX, swift-markdown and cmark-gfm.
 - An app icon (an original design), a Help menu with a Markdown cheat sheet, and VoiceOver labels.
+- **Draft Mode** (added by David, Dec 2026): View → Draft Mode lets you only add text. Delete, Cut, Undo and typing over a selection do nothing while it's on, and the status bar says Draft Mode. Turning it off changes nothing in the text. Designed for Genko, not copied from another app.
+- Settings also chooses how strongly focus mode dims the rest of the text.
 
 ## Non-goals (for now)
 - No iOS version, cloud sync, file library or sidebar, or plugin system.

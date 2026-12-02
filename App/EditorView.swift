@@ -17,12 +17,31 @@ struct EditorView: View {
     @AppStorage(PreferenceKey.focusMode) private var focusMode = false
     @AppStorage(PreferenceKey.focusUnit) private var focusUnitName = FocusUnit.sentence.rawValue
     @AppStorage(PreferenceKey.typewriterScrolling) private var typewriterScrolling = false
+    @AppStorage(PreferenceKey.editorFont) private var fontName = EditorFont.system.rawValue
+    @AppStorage(PreferenceKey.fontSize) private var fontSize = EditorTextSettings.defaultSize
+    @AppStorage(PreferenceKey.lineWidth) private var lineWidth = WritingColumn.targetCharacters
+    @AppStorage(PreferenceKey.focusDim) private var focusDimName = FocusDim.medium.rawValue
+    @AppStorage(PreferenceKey.draftMode) private var draftMode = false
     @State private var showTableSheet = false
     /// Each window shows or hides its own preview. New windows start the way the last one was left.
     @State private var showPreview = UserDefaults.standard.bool(forKey: PreferenceKey.showPreview)
 
     private var theme: AppTheme {
         AppTheme(rawValue: themeName) ?? .system
+    }
+
+    /// The font, size and dimming from Settings.
+    private var textSettings: EditorTextSettings {
+        EditorTextSettings(
+            font: EditorFont(rawValue: fontName) ?? .system,
+            size: fontSize,
+            focusDim: FocusDim(rawValue: focusDimName) ?? .medium
+        )
+    }
+
+    /// The theme's colors with the text settings.
+    private var palette: EditorPalette {
+        theme.palette(textSettings)
     }
 
     private var layout: PreviewLayout {
@@ -49,10 +68,10 @@ struct EditorView: View {
         VStack(spacing: 0) {
             content
             if showWordCount && !focusMode {
-                StatusBar(counts: controller.counts)
+                StatusBar(counts: controller.counts, draftMode: draftMode)
             }
         }
-        .background(Color(nsColor: theme.palette.background))
+        .background(Color(nsColor: palette.background))
         .frame(minWidth: 480, minHeight: 360)
         .toolbar(id: "format") { FormatToolbar(showTableSheet: $showTableSheet) }
         // .automatic, not .visible, so View → Hide Toolbar still works outside focus mode.
@@ -73,11 +92,14 @@ struct EditorView: View {
         .onChange(of: typewriterScrolling) {
             controller.textView?.typewriterScrolling = typewriterScrolling
         }
+        .onChange(of: textSettings) { controller.setPalette(palette) }
+        .onChange(of: lineWidth) { controller.textView?.columnCharacters = lineWidth }
+        .onChange(of: draftMode) { controller.textView?.draftMode = draftMode }
         .onAppear(perform: setUp)
         .onDisappear { preview.closeWindow() }
         .onChange(of: themeName) {
             AppearanceSync.apply(theme)
-            controller.setPalette(theme.palette)
+            controller.setPalette(palette)
             preview.setTheme(theme)
         }
         .onChange(of: ObjectIdentifier(document)) {
@@ -111,7 +133,9 @@ struct EditorView: View {
     private func setUp() {
         AppearanceSync.apply(theme)
         controller.undoManager = undoManager
-        controller.setPalette(theme.palette)
+        controller.setPalette(palette)
+        controller.textView?.columnCharacters = lineWidth
+        controller.textView?.draftMode = draftMode
         controller.onTextChange = { [weak preview] text in preview?.textDidChange(text) }
         controller.onScroll = { [weak preview] offset, fraction in
             preview?.editorDidScroll(offset: offset, fraction: fraction)
