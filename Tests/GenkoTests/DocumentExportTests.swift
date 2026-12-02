@@ -127,27 +127,24 @@ final class DocumentExportTests: XCTestCase {
         XCTAssertTrue(attributed.string.contains("☐ Next"), attributed.string)
     }
 
-    /// Reports, for each basic-formatting output, whether the picture survives.
-    /// Temporary and meant to fail: run once on CI to learn what macOS does, then pin it.
-    func testBasicFormattingPictureReport() throws {
+    /// The README and the export panel say Word, RTF and OpenDocument export
+    /// leave pictures out. The system's conversion keeps a picture as an
+    /// attachment, but none of the three file formats writes it.
+    func testBasicFormattingExportLeavesPicturesOut() throws {
         try copyHorizon(to: nil)
-        var report: [String] = []
         let markdown = "Before the picture.\n\n![Horizon](horizon.png)\n\nAfter the picture.\n"
-        let attributed = try XCTUnwrap(DocumentExporter.attributedString(for: markdown, folder: folder))
-        report.append("PICTURE-REPORT attributed attachments=\(attachmentCount(attributed))")
-        let types: [(ExportFormat, NSAttributedString.DocumentType)] = [(.docx, .officeOpenXML), (.rtf, .rtf), (.odt, .openDocument)]
-        for (format, type) in types {
+        let types: [(ExportFormat, NSAttributedString.DocumentType, String)] = [
+            (.docx, .officeOpenXML, "media/"),
+            (.rtf, .rtf, "\\pict"),
+            (.odt, .openDocument, "Pictures/"),
+        ]
+        for (format, type, marker) in types {
             let data = try DocumentExporter.richTextData(for: markdown, folder: folder, format: format)
+            XCTAssertNil(data.range(of: Data(marker.utf8)), "\(format) wrote the picture")
             let readBack = try NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil)
-            let rawHasImage = data.range(of: Data("media/".utf8)) != nil || data.range(of: Data("Pictures/".utf8)) != nil
-                || data.range(of: Data("\\pict".utf8)) != nil
-            report.append("PICTURE-REPORT \(format) bytes=\(data.count) readBackAttachments=\(attachmentCount(readBack)) rawImageMarker=\(rawHasImage)")
+            XCTAssertTrue(readBack.string.contains("After the picture"), "\(format) lost the text: \(readBack.string)")
+            XCTAssertEqual(attachmentCount(readBack), 0, "\(format) kept the picture")
         }
-        let rtfd = try attributed.data(from: NSRange(location: 0, length: attributed.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-        report.append("PICTURE-REPORT pasteboardRTF bytes=\(rtfd.count) pict=\(rtfd.range(of: Data("\\pict".utf8)) != nil)")
-        report.append("PICTURE-REPORT pasteboardHTML=\(ExportHTML.fragment(for: markdown))")
-        // CI hides printed output, so the report goes out as a failure message.
-        XCTFail(report.joined(separator: " | "))
     }
 
     private func attachmentCount(_ text: NSAttributedString) -> Int {

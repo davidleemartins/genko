@@ -32,7 +32,7 @@ The builds aren't signed, so the first time you open Genko, macOS will block it.
 ## Known limitations
 
 - **HTML export links pictures.** Pictures stay at their own paths instead of being built into the page, so keep them beside the exported file.
-- **Word, RTF and OpenDocument export, and Copy as Rich Text, keep basic formatting only.** Pictures are left out, and math is shown as its TeX source.
+- **Word, RTF and OpenDocument export keep basic formatting only.** Pictures are left out, and math is shown as its TeX source.
 - **Font settings change the editor only.** The font, size and line width in Settings don't change the preview or exports, which keep Genko's own type.
 
 ## Building from source
