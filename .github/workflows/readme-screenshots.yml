@@ -1,13 +1,11 @@
 name: README screenshots
 
 # Takes the README's screenshots on a Mac and commits them to docs/images on
-# the branch it ran for. Run it from the Actions tab, or push to the
-# readme-screenshots branch.
+# the branch it ran for. Run it from the Actions tab after a visual change.
+# It doesn't run on push, because each run redraws the pictures with tiny
+# pixel differences and would commit them again.
 on:
   workflow_dispatch:
-  push:
-    branches: [readme-screenshots]
-    paths-ignore: [docs/images/**, README.md]
 
 permissions:
   contents: write
