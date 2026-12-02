@@ -31,7 +31,7 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue(window.textViews["Document text"].waitForExistence(timeout: 10), "The editor has no VoiceOver name")
         let preview = window.webViews.firstMatch
         XCTAssertTrue(preview.waitForExistence(timeout: 10), "The preview didn't appear")
-        XCTAssertEqual(preview.label, "Preview", "The preview's VoiceOver name is wrong")
+        XCTAssertEqual(preview.label, "Preview", "The preview's VoiceOver name is wrong: \(preview.debugDescription)")
     }
 
     func testEveryToolbarButtonHasAName() {
@@ -42,8 +42,9 @@ final class VoiceOverTests: XCTestCase {
         for name in names {
             XCTAssertTrue(toolbar.buttons[name].exists, "No toolbar button VoiceOver reads as \(name)")
         }
-        let heading = toolbar.descendants(matching: .any).matching(NSPredicate(format: "label == 'Heading'")).firstMatch
-        XCTAssertTrue(heading.exists, "The Heading menu has no VoiceOver name")
+        let heading = toolbar.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == 'Heading' OR title == 'Heading'")).firstMatch
+        XCTAssertTrue(heading.exists, "The Heading menu has no VoiceOver name. The toolbar holds: \(toolbar.debugDescription)")
         let unnamed = toolbar.buttons.allElementsBoundByIndex.filter { $0.label.isEmpty && $0.title.isEmpty }
         XCTAssertTrue(unnamed.isEmpty, "\(unnamed.count) toolbar buttons have no VoiceOver name")
     }

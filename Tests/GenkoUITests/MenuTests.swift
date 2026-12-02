@@ -532,6 +532,8 @@ final class MenuTests: XCTestCase {
 
     func testSettingsFontSizeChangesTheEditor() throws {
         launch()
+        // Once Settings is open, it's the first window, so find the editor by its name.
+        let editor = app.textViews["Document text"].firstMatch
         let before = TextPixels.dark(in: editor.screenshot())
         let settings = openSettings()
         settingsTab(settings, "Editor")
@@ -582,6 +584,8 @@ final class MenuTests: XCTestCase {
         strongly.click()
         let spelling = settings.checkBoxes["settingsSpelling"].firstMatch
         spelling.click()
+        // The Edit menu shows the editor's spelling setting once its window is in front.
+        app.textViews["Document text"].firstMatch.click()
         menu("Edit").click()
         menu("Edit").menus.firstMatch.menuItems["Spelling and Grammar"].hover()
         let check = app.menuItems["Check Spelling While Typing"].firstMatch
