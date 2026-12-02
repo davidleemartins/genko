@@ -56,6 +56,13 @@ jobs:
       - name: Build app (Release)
         run: |
           format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          # About Genko shows "alpha 7" for the tag v0.1.0-alpha.7, and the build number otherwise.
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            RELEASE_LABEL="${GITHUB_REF_NAME#v*-}"
+            RELEASE_LABEL="${RELEASE_LABEL//./ }"
+          else
+            RELEASE_LABEL="build $GITHUB_RUN_NUMBER"
+          fi
           xcodebuild build \
             -project Genko.xcodeproj \
             -scheme Genko \
@@ -63,6 +70,7 @@ jobs:
             -destination 'generic/platform=macOS' \
             -derivedDataPath "$DERIVED_DATA" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            GENKO_RELEASE_LABEL="$RELEASE_LABEL" \
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee "$LOGS/build.log" | format
 

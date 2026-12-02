@@ -13,6 +13,16 @@ enum PreferenceKey {
     static let focusUnit = "focusUnit"
     static let typewriterScrolling = "typewriterScrolling"
     static let statusStat = "statusStat"
+    static let editorFont = "editorFont"
+    static let fontSize = "fontSize"
+    static let lineWidth = "lineWidth"
+    static let focusDim = "focusDim"
+    static let draftMode = "draftMode"
+
+    static let all = [
+        theme, showWordCount, continuousSpellChecking, grammarChecking, showPreview, previewLayout,
+        focusMode, focusUnit, typewriterScrolling, statusStat, editorFont, fontSize, lineWidth, focusDim, draftMode,
+    ]
 }
 
 enum Preferences {
@@ -28,6 +38,11 @@ enum Preferences {
             PreferenceKey.focusUnit: FocusUnit.sentence.rawValue,
             PreferenceKey.typewriterScrolling: false,
             PreferenceKey.statusStat: StatusStat.words.rawValue,
+            PreferenceKey.editorFont: EditorFont.system.rawValue,
+            PreferenceKey.fontSize: EditorTextSettings.defaultSize,
+            PreferenceKey.lineWidth: WritingColumn.targetCharacters,
+            PreferenceKey.focusDim: FocusDim.medium.rawValue,
+            PreferenceKey.draftMode: false,
         ])
         applyTestDefaults()
     }
@@ -38,6 +53,10 @@ enum Preferences {
     private static func applyTestDefaults() {
         guard let spec = ProcessInfo.processInfo.environment["GENKO_TEST_DEFAULTS"] else { return }
         let defaults = UserDefaults.standard
+        // Each test starts from the defaults, whatever an earlier test changed.
+        for key in PreferenceKey.all {
+            defaults.removeObject(forKey: key)
+        }
         for pair in spec.split(separator: ";") {
             let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
             guard parts.count == 2 else { continue }

@@ -24,6 +24,11 @@ struct GenkoApp: App {
             ExportCommands()
             ToolbarCommands()
             GenkoHelpCommands()
+            GenkoAboutCommands()
+        }
+
+        Settings {
+            SettingsView()
         }
     }
 }

@@ -19,6 +19,19 @@ final class GenkoTextView: NSTextView {
         }
     }
 
+    /// How many characters wide the writing column is, from Settings → Editor.
+    var columnCharacters: Double = WritingColumn.targetCharacters {
+        didSet {
+            guard columnCharacters != oldValue else { return }
+            updateWritingColumn()
+            if typewriterScrolling { centerInsertionPoint() }
+        }
+    }
+
+    /// Draft Mode: text can only be added. Deleting, cutting, undoing and typing
+    /// over a selection do nothing. Turning it off changes nothing in the text.
+    var draftMode = false
+
     /// Vertical space above the first line and below the last.
     static let verticalInset: CGFloat = 40
 
@@ -76,6 +89,12 @@ final class GenkoTextView: NSTextView {
         isGrammarCheckingEnabled = defaults.bool(forKey: PreferenceKey.grammarChecking)
 
         setAccessibilityLabel("Document text")
+        // Settings → Writing changes these for every open window.
+        spellingObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.syncSpellingWithSettings()
+        }
         textContainerInset = NSSize(width: CGFloat(WritingColumn.minimumMargin), height: Self.verticalInset)
     }
 
@@ -92,7 +111,8 @@ final class GenkoTextView: NSTextView {
     func updateWritingColumn() {
         let inset = CGFloat(WritingColumn.horizontalInset(
             viewWidth: Double(bounds.width),
-            averageCharacterWidth: Double(palette.averageCharacterWidth)
+            averageCharacterWidth: Double(palette.averageCharacterWidth),
+            characters: columnCharacters
         ))
         var vertical = Self.verticalInset
         if typewriterScrolling, let viewport = enclosingScrollView?.contentSize.height {
@@ -149,6 +169,22 @@ final class GenkoTextView: NSTextView {
 
     // MARK: Spelling and grammar settings
 
+    private var spellingObserver: NSObjectProtocol?
+
+    deinit {
+        if let spellingObserver {
+            NotificationCenter.default.removeObserver(spellingObserver)
+        }
+    }
+
+    private func syncSpellingWithSettings() {
+        let defaults = UserDefaults.standard
+        let spelling = defaults.bool(forKey: PreferenceKey.continuousSpellChecking)
+        let grammar = defaults.bool(forKey: PreferenceKey.grammarChecking)
+        if isContinuousSpellCheckingEnabled != spelling { isContinuousSpellCheckingEnabled = spelling }
+        if isGrammarCheckingEnabled != grammar { isGrammarCheckingEnabled = grammar }
+    }
+
     override func toggleContinuousSpellChecking(_ sender: Any?) {
         super.toggleContinuousSpellChecking(sender)
         UserDefaults.standard.set(isContinuousSpellCheckingEnabled, forKey: PreferenceKey.continuousSpellChecking)
@@ -157,6 +193,53 @@ final class GenkoTextView: NSTextView {
     override func toggleGrammarChecking(_ sender: Any?) {
         super.toggleGrammarChecking(sender)
         UserDefaults.standard.set(isGrammarCheckingEnabled, forKey: PreferenceKey.grammarChecking)
+    }
+
+    // MARK: Draft Mode
+
+    override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        if draftMode, let replacementString, !allowedInDraftMode(affectedCharRange, replacementString) {
+            return false
+        }
+        return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
+
+    private func allowedInDraftMode(_ range: NSRange, _ replacement: String) -> Bool {
+        // Input methods, such as Japanese, rewrite the text being composed until it's committed.
+        if hasMarkedText() {
+            let marked = markedRange()
+            if range.location >= marked.location && NSMaxRange(range) <= NSMaxRange(marked) { return true }
+        }
+        let length = (string as NSString).length
+        let safe = NSIntersectionRange(range, NSRange(location: 0, length: length))
+        let original = (string as NSString).substring(with: safe)
+        return DraftMode.allows(replacing: original, with: replacement)
+    }
+
+    /// Edit → Undo and Redo. Draft Mode turns both off, since undoing typing deletes it.
+    @objc func undo(_ sender: Any?) {
+        guard !draftMode else { return }
+        undoManager?.undo()
+    }
+
+    @objc func redo(_ sender: Any?) {
+        guard !draftMode else { return }
+        undoManager?.redo()
+    }
+
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)):
+            (item as? NSMenuItem)?.title = undoManager?.undoMenuItemTitle ?? "Undo"
+            return !draftMode && undoManager?.canUndo == true
+        case #selector(redo(_:)):
+            (item as? NSMenuItem)?.title = undoManager?.redoMenuItemTitle ?? "Redo"
+            return !draftMode && undoManager?.canRedo == true
+        case #selector(cut(_:)), #selector(delete(_:)):
+            return !draftMode && super.validateUserInterfaceItem(item)
+        default:
+            return super.validateUserInterfaceItem(item)
+        }
     }
 
     // MARK: Format commands

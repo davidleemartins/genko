@@ -35,6 +35,75 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .sepia: return .sepia
         }
     }
+
+    /// This theme's colors with the font, size and focus dimming from Settings.
+    /// The same settings give back the same palette, so the editor isn't restyled for nothing.
+    func palette(_ settings: EditorTextSettings) -> EditorPalette {
+        let key = "\(rawValue)|\(settings.font.rawValue)|\(settings.size)|\(settings.focusDim.rawValue)"
+        if let cached = Self.palettes[key] { return cached }
+        let made = self.palette.with(settings)
+        Self.palettes[key] = made
+        return made
+    }
+
+    private static var palettes: [String: EditorPalette] = [:]
+}
+
+/// The editor's text font, chosen in Settings. All three are the Mac's own fonts.
+enum EditorFont: String, CaseIterable, Identifiable {
+    case system, serif, mono
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "System (San Francisco)"
+        case .serif: return "New York"
+        case .mono: return "SF Mono"
+        }
+    }
+
+    var design: NSFontDescriptor.SystemDesign {
+        switch self {
+        case .system: return .default
+        case .serif: return .serif
+        case .mono: return .monospaced
+        }
+    }
+}
+
+/// How strongly focus mode dims the text outside the current sentence or paragraph.
+enum FocusDim: String, CaseIterable, Identifiable {
+    case slight, medium, strong
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .slight: return "Slightly"
+        case .medium: return "Medium"
+        case .strong: return "Strongly"
+        }
+    }
+
+    /// The opacity of dimmed text.
+    var alpha: CGFloat {
+        switch self {
+        case .slight: return 0.5
+        case .medium: return 0.3
+        case .strong: return 0.15
+        }
+    }
+}
+
+/// The text settings from Settings → Editor and Writing that the palette needs.
+struct EditorTextSettings: Equatable {
+    var font: EditorFont = .system
+    var size: Double = EditorTextSettings.defaultSize
+    var focusDim: FocusDim = .medium
+
+    static let defaultSize: Double = 16
+    static let sizes: ClosedRange<Double> = 10...32
 }
 
 /// Colors and fonts for the editor, and the text attributes for each Markdown style.
@@ -49,11 +118,14 @@ final class EditorPalette {
 
     let fontSize: CGFloat
     let lineHeightMultiple: CGFloat
+    let fontDesign: NSFontDescriptor.SystemDesign
+    let focusAlpha: CGFloat
 
     private var cache: [TextStyle: [NSAttributedString.Key: Any]] = [:]
 
     init(background: NSColor, text: NSColor, dimmed: NSColor, link: NSColor, quote: NSColor,
-         codeBackground: NSColor, insertionPoint: NSColor, fontSize: CGFloat = 16, lineHeightMultiple: CGFloat = 1.3) {
+         codeBackground: NSColor, insertionPoint: NSColor, fontSize: CGFloat = 16, lineHeightMultiple: CGFloat = 1.3,
+         fontDesign: NSFontDescriptor.SystemDesign = .default, focusAlpha: CGFloat = FocusDim.medium.alpha) {
         self.background = background
         self.text = text
         self.dimmed = dimmed
@@ -63,6 +135,19 @@ final class EditorPalette {
         self.insertionPoint = insertionPoint
         self.fontSize = fontSize
         self.lineHeightMultiple = lineHeightMultiple
+        self.fontDesign = fontDesign
+        self.focusAlpha = focusAlpha
+    }
+
+    /// The same colors with another font, size and focus dimming.
+    func with(_ settings: EditorTextSettings) -> EditorPalette {
+        let size = min(max(settings.size, EditorTextSettings.sizes.lowerBound), EditorTextSettings.sizes.upperBound)
+        return EditorPalette(
+            background: background, text: text, dimmed: dimmed, link: link, quote: quote,
+            codeBackground: codeBackground, insertionPoint: insertionPoint,
+            fontSize: CGFloat(size.rounded()), lineHeightMultiple: lineHeightMultiple,
+            fontDesign: settings.font.design, focusAlpha: settings.focusDim.alpha
+        )
     }
 
     /// Follows the system's light or dark appearance.
@@ -92,7 +177,7 @@ final class EditorPalette {
     )
 
     /// Text outside the focused sentence or paragraph in focus mode.
-    var focusDimmed: NSColor { text.withAlphaComponent(0.3) }
+    var focusDimmed: NSColor { text.withAlphaComponent(focusAlpha) }
 
     // MARK: Fonts
 
@@ -109,9 +194,15 @@ final class EditorPalette {
         let bold = traits.contains(.strong) || level > 0
         let weight: NSFont.Weight = bold ? (level > 0 && level <= 3 ? .bold : .semibold) : .regular
 
-        var font = isCode
-            ? NSFont.monospacedSystemFont(ofSize: (size * 0.9).rounded(), weight: weight)
-            : NSFont.systemFont(ofSize: size, weight: weight)
+        var font: NSFont
+        if isCode {
+            font = NSFont.monospacedSystemFont(ofSize: (size * 0.9).rounded(), weight: weight)
+        } else {
+            font = NSFont.systemFont(ofSize: size, weight: weight)
+            if fontDesign != .default, let descriptor = font.fontDescriptor.withDesign(fontDesign) {
+                font = NSFont(descriptor: descriptor, size: size) ?? font
+            }
+        }
         if traits.contains(.emphasis) {
             let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic))
             font = NSFont(descriptor: descriptor, size: font.pointSize) ?? font
