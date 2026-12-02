@@ -128,23 +128,26 @@ final class DocumentExportTests: XCTestCase {
     }
 
     /// Reports, for each basic-formatting output, whether the picture survives.
-    /// Temporary: run once on CI to learn what macOS does, then pin it.
+    /// Temporary and meant to fail: run once on CI to learn what macOS does, then pin it.
     func testBasicFormattingPictureReport() throws {
         try copyHorizon(to: nil)
+        var report: [String] = []
         let markdown = "Before the picture.\n\n![Horizon](horizon.png)\n\nAfter the picture.\n"
         let attributed = try XCTUnwrap(DocumentExporter.attributedString(for: markdown, folder: folder))
-        print("PICTURE-REPORT attributed attachments=\(attachmentCount(attributed))")
+        report.append("PICTURE-REPORT attributed attachments=\(attachmentCount(attributed))")
         let types: [(ExportFormat, NSAttributedString.DocumentType)] = [(.docx, .officeOpenXML), (.rtf, .rtf), (.odt, .openDocument)]
         for (format, type) in types {
             let data = try DocumentExporter.richTextData(for: markdown, folder: folder, format: format)
             let readBack = try NSAttributedString(data: data, options: [.documentType: type], documentAttributes: nil)
             let rawHasImage = data.range(of: Data("media/".utf8)) != nil || data.range(of: Data("Pictures/".utf8)) != nil
                 || data.range(of: Data("\\pict".utf8)) != nil
-            print("PICTURE-REPORT \(format) bytes=\(data.count) readBackAttachments=\(attachmentCount(readBack)) rawImageMarker=\(rawHasImage)")
+            report.append("PICTURE-REPORT \(format) bytes=\(data.count) readBackAttachments=\(attachmentCount(readBack)) rawImageMarker=\(rawHasImage)")
         }
         let rtfd = try attributed.data(from: NSRange(location: 0, length: attributed.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-        print("PICTURE-REPORT pasteboardRTF bytes=\(rtfd.count) pict=\(rtfd.range(of: Data("\\pict".utf8)) != nil)")
-        print("PICTURE-REPORT pasteboardHTML=\(ExportHTML.fragment(for: markdown))")
+        report.append("PICTURE-REPORT pasteboardRTF bytes=\(rtfd.count) pict=\(rtfd.range(of: Data("\\pict".utf8)) != nil)")
+        report.append("PICTURE-REPORT pasteboardHTML=\(ExportHTML.fragment(for: markdown))")
+        // CI hides printed output, so the report goes out as a failure message.
+        XCTFail(report.joined(separator: " | "))
     }
 
     private func attachmentCount(_ text: NSAttributedString) -> Int {
