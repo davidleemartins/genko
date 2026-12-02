@@ -58,10 +58,34 @@ jobs:
           jq -r '.[].attachments[] | "\(.exportedFileName)\t\(.suggestedHumanReadableName)"' "$out/manifest.json" |
             while IFS=$'\t' read -r file name; do
               base="${name%%_*}"
-              base="${base%.png}"
-              cp "$out/$file" "docs/images/$base.png"
+              base="${base%.*}"
+              if [ "$base" = "preview-frame" ]; then
+                echo "PREVIEW_FRAME=$(cat "$out/$file")" >> "$GITHUB_ENV"
+              else
+                cp "$out/$file" "docs/images/$base.png"
+              fi
             done
           ls -l docs/images
+
+      - name: Draw the preview into its pane
+        run: |
+          # Screenshots on this machine leave the preview's web page blank, so
+          # a unit test renders the same page at the pane's size and it's drawn in.
+          echo "Preview pane: $PREVIEW_FRAME"
+          read -r x y w h <<< "$PREVIEW_FRAME"
+          format() { if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi; }
+          TEST_RUNNER_GENKO_README_PREVIEW_SIZE="$w $h" \
+          TEST_RUNNER_GENKO_README_PREVIEW_OUT="$RUNNER_TEMP/preview.png" \
+          xcodebuild test \
+            -project Genko.xcodeproj \
+            -scheme Genko \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$DERIVED_DATA" \
+            -only-testing:GenkoTests/ReadmePreviewRenderTests \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            2>&1 | format
+          test -s "$RUNNER_TEMP/preview.png"
+          swift scripts/composite-preview.swift docs/images/editor-and-preview.png "$RUNNER_TEMP/preview.png" "$PREVIEW_FRAME"
 
       - name: Commit screenshots
         run: |

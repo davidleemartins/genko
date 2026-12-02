@@ -31,6 +31,13 @@ final class ReadmeScreenshotTests: XCTestCase {
         // Let math and fonts finish.
         Thread.sleep(forTimeInterval: 3)
         save(shot(of: window), name: "editor-and-preview")
+        // Where the preview sits in the window, for the workflow to draw the
+        // rendered preview into (screenshots leave the web page blank there).
+        let pane = preview.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).integral
+        let frame = XCTAttachment(string: "\(Int(pane.minX)) \(Int(pane.minY)) \(Int(pane.width)) \(Int(pane.height))")
+        frame.name = "preview-frame"
+        frame.lifetime = .keepAlways
+        add(frame)
     }
 
     /// Focus mode on a paragraph, in the dark theme.
