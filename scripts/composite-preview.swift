@@ -19,12 +19,19 @@ guard numbers.count == 4,
 let (x, y, width, height) = (numbers[0], numbers[1], numbers[2], numbers[3])
 let canvasHeight = Double(shot.pixelsHigh)
 
+guard let canvas = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: shot.pixelsWide, pixelsHigh: shot.pixelsHigh,
+    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+) else { exit(1) }
+let full = NSRect(x: 0, y: 0, width: Double(shot.pixelsWide), height: canvasHeight)
 NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: shot)
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: canvas)
+shot.draw(in: full)
 // The frame is measured from the top; drawing counts from the bottom.
 preview.draw(in: NSRect(x: x, y: canvasHeight - y - height, width: width, height: height))
 NSGraphicsContext.restoreGraphicsState()
 
-guard let png = shot.representation(using: .png, properties: [:]) else { exit(1) }
+guard let png = canvas.representation(using: .png, properties: [:]) else { exit(1) }
 try png.write(to: URL(fileURLWithPath: arguments[1]))
 print("Drew the preview at \(arguments[3]) into \(arguments[1])")

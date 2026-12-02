@@ -33,7 +33,11 @@ final class ReadmeScreenshotTests: XCTestCase {
         save(shot(of: window), name: "editor-and-preview")
         // Where the preview sits in the window, for the workflow to draw the
         // rendered preview into (screenshots leave the web page blank there).
-        let pane = preview.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).integral
+        // The web view reports its whole page height, so the visible height
+        // comes from the editor's scroll view, which sits beside it.
+        let editorArea = window.scrollViews.firstMatch.frame
+        let visible = CGRect(x: preview.frame.minX, y: editorArea.minY, width: preview.frame.width, height: editorArea.height)
+        let pane = visible.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY).integral
         let frame = XCTAttachment(string: "\(Int(pane.minX)) \(Int(pane.minY)) \(Int(pane.width)) \(Int(pane.height))")
         frame.name = "preview-frame"
         frame.lifetime = .keepAlways
